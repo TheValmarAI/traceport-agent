@@ -298,6 +298,10 @@ def test_direct_agents_receive_only_their_tools_and_context(tmp_path, monkeypatc
     investigator = next(agent for agent in captured if agent["name"] == "issue-investigator")
     assert "deterministic signals" in str(screener["system_prompt"])
     assert "feature_gap" in str(screener["system_prompt"])
+    assert "A workaround does not by itself make the interaction successful" in str(
+        screener["system_prompt"]
+    )
+    assert "prefer a low-confidence feature_gap candidate" in str(screener["system_prompt"])
     assert "get_message_chunk" in str(investigator["system_prompt"])
     assert "do not read every chunk by default" in str(investigator["system_prompt"])
     assert {tool.name for tool in investigator["tools"]} >= {  # type: ignore[union-attr]

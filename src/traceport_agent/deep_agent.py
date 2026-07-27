@@ -342,7 +342,15 @@ def create_screener_agent(
             "finding for that session explains an agent failure. Use semantic reasoning, not "
             "string heuristics, for all behavioral failures. Classify legitimate missing "
             "functionality as feature_gap, overlooked available functionality as "
-            "missing_capability_awareness, and unjustified refusal as task_evasion."
+            "missing_capability_awareness, and unjustified refusal as task_evasion. Pay special "
+            "attention when the agent invites or implies an action and then cannot complete the "
+            "user's follow-up, redirects the user to another interface, or offers only a "
+            "workaround. A workaround does not by itself make the interaction successful. When "
+            "the request appears legitimate and in scope, prefer a low-confidence feature_gap "
+            "candidate so the investigator can verify it. Use missing_capability_awareness only "
+            "when telemetry or repository evidence shows the capability already exists. Do not "
+            "flag a limitation when the approved agent description or policy explicitly makes "
+            "that boundary or redirect the intended behavior."
             f"{_target_agent_context(config, store)}"
         ),
         tools=[list_scan_records, get_session_transcript],
