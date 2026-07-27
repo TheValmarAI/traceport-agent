@@ -1,0 +1,22 @@
+extra_skill_dirs = []
+
+[trace]
+provider = "langsmith"
+project = "my-agent"
+bootstrap_days = 7
+overlap_minutes = 15
+max_traces = 500
+batch_size = 20
+concurrency = 4
+
+[models]
+investigator = "openai:gpt-5.5"
+# screener and evaluator default to investigator
+
+[repository]
+url = "https://github.com/example/my-agent"
+ref = "main"
+
+[privacy]
+excerpt_chars = 500
+extra_secret_patterns = []

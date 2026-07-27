@@ -1,0 +1,37 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: traceport-agent
+spec:
+  schedule: "0 */6 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: traceport-agent
+              image: ghcr.io/example/traceport-agent:0.1.0
+              args:
+                - --config
+                - /config/traceport-agent.toml
+                - --state
+                - /state
+                - run
+              envFrom:
+                - secretRef:
+                    name: traceport-agent-credentials
+              volumeMounts:
+                - name: config
+                  mountPath: /config
+                  readOnly: true
+                - name: state
+                  mountPath: /state
+          volumes:
+            - name: config
+              configMap:
+                name: traceport-agent-config
+            - name: state
+              persistentVolumeClaim:
+                claimName: traceport-agent-state

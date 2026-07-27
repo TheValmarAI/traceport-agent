@@ -1,0 +1,89 @@
+[project]
+name = "traceport-agent"
+version = "0.1.0"
+description = "An open-source improvement loop for production AI agents."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Traceport contributors" }]
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Typing :: Typed",
+]
+dependencies = [
+    "deepagents>=0.6.12,<0.7",
+    "langchain-openai>=1.1,<2",
+    "pydantic>=2.0",
+    "traceport>=0.1.0,<0.2",
+]
+
+[project.urls]
+Homepage = "https://github.com/TheValmarAI/traceport-agent"
+Documentation = "https://github.com/TheValmarAI/traceport-agent#readme"
+Issues = "https://github.com/TheValmarAI/traceport-agent/issues"
+Source = "https://github.com/TheValmarAI/traceport-agent"
+
+[project.optional-dependencies]
+braintrust = ["traceport[braintrust]>=0.1.0,<0.2"]
+datadog = ["traceport[datadog]>=0.1.0,<0.2"]
+langfuse = ["traceport[langfuse]>=0.1.0,<0.2"]
+langsmith = ["traceport[langsmith]>=0.1.0,<0.2"]
+logfire = ["traceport[logfire]>=0.1.0,<0.2"]
+phoenix = ["traceport[phoenix]>=0.1.0,<0.2"]
+weave = ["traceport[weave]>=0.1.0,<0.2"]
+
+[project.scripts]
+traceport-agent = "traceport_agent.cli:main"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.10",
+    "pytest>=8.0",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build]
+ignore-vcs = true
+only-packages = true
+
+[tool.hatch.build.targets.sdist]
+only-include = [
+    "/README.md",
+    "/LICENSE",
+    "/CHANGELOG.md",
+    "/Dockerfile",
+    "/pyproject.toml",
+    "/src/traceport_agent",
+    "/examples",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/traceport_agent"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"src/traceport_agent/skills" = "traceport_agent/skills"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+packages = ["traceport_agent"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
