@@ -1,4 +1,0 @@
-interface:
-  display_name: "Eval Design"
-  short_description: "Design safe recurrence evaluations"
-  default_prompt: "Use $eval-design to create and validate a safe recurrence evaluator."

@@ -325,6 +325,10 @@ def _evals_test(args: argparse.Namespace) -> int:
         evidence,
         controls,
         judge=LangChainJudge(config.models.evaluator or config.models.investigator),
+        min_evidence_traces=config.evaluators.min_evidence_traces,
+        min_control_traces=config.evaluators.min_control_traces,
+        min_sensitivity=config.evaluators.min_sensitivity,
+        min_specificity=config.evaluators.min_specificity,
     )
     store.save_evaluator(tested)
     print(tested.model_dump_json(indent=2))

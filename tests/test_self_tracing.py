@@ -208,7 +208,9 @@ def test_scan_traces_nested_operations_and_preserves_parent_in_workers(
     assert "traceport-agent.screen" in names
     assert "traceport-agent.investigate" in names
     assert "traceport-agent.issue-update" in names
-    assert "traceport-agent.evaluate" in names
+    assert "traceport-agent.evaluator-test" in names
+    assert "traceport-agent.regression-assertions" in names
+    assert "traceport-agent.evaluate" not in names
     assert all(
         span["parent"] == "traceport-agent.scan"
         for span in spans

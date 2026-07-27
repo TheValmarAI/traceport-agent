@@ -19,6 +19,12 @@ ordinary_min_evidence_sessions = 2
 safety_min_evidence_sessions = 1
 existing_min_evidence_sessions = 1
 
+[evaluators]
+min_evidence_traces = 2
+min_control_traces = 2
+min_sensitivity = 0.8
+min_specificity = 0.8
+
 [models]
 investigator = "openai:gpt-5.5"
 # screener and evaluator default to investigator

@@ -32,6 +32,34 @@ def test_structural_evaluator_validates_on_two_evidence_and_controls() -> None:
     assert tested.validation.specificity == 1
 
 
+def test_configured_thresholds_control_sample_promotion() -> None:
+    def evaluator() -> EvaluatorSpec:
+        return EvaluatorSpec(
+            id="eval-loop",
+            issue_id="iss-loop",
+            kind="structural",
+            name="Loop recurrence",
+            predicates=[StructuralPredicate(field="repeated_call_count", op="gte", value=3)],
+        )
+
+    evidence = [make_trace("bad-1", repeated_calls=3)]
+    controls = [make_trace("good-1", clean_tool=True)]
+
+    assert run_evaluator_test(evaluator(), evidence, controls).status == "proposed"
+    assert (
+        run_evaluator_test(
+            evaluator(),
+            evidence,
+            controls,
+            min_evidence_traces=1,
+            min_control_traces=1,
+            min_sensitivity=1.0,
+            min_specificity=1.0,
+        ).status
+        == "validated_on_sample"
+    )
+
+
 def test_predicate_dsl_cannot_execute_code_or_unsafe_regex() -> None:
     evaluator = EvaluatorSpec(
         id="eval-regex",

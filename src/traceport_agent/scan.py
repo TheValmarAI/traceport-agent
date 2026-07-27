@@ -13,7 +13,7 @@ from langchain_core.runnables.config import ContextThreadPoolExecutor
 from traceport import Session, Trace, TraceClient
 
 from traceport_agent.analyzer import Analyzer, compact_session
-from traceport_agent.config import AgentConfig
+from traceport_agent.config import AgentConfig, EvaluatorPolicyConfig
 from traceport_agent.deep_agent import DeepAgentAnalyzer
 from traceport_agent.evaluators import LangChainJudge, test_evaluator
 from traceport_agent.issues import IssueLifecycle
@@ -347,43 +347,59 @@ def _apply_clusters(
             report.issues_reopened.append(issue.id)
         elif action == "updated":
             report.issues_updated.append(issue.id)
+        evidence_session_ids = sorted(distinct)
+        evidence_sessions = [sessions[session_id] for session_id in evidence_session_ids]
+        evidence_traces = _traces_for_sessions(evidence_sessions)
+        matched_controls = _matched_controls(evidence_traces, controls)
         with tracer.span(
-            "traceport-agent.evaluate",
+            "traceport-agent.evaluator-test",
             metadata={
                 "scan_id": report.id,
                 "source_provider": config.trace.provider,
                 "source_project": config.trace.project,
                 "issue_id": issue.id,
-                "agent_role": "eval-designer",
+                "pipeline_stage": "evaluator_test",
             },
-            tags=["evaluate", "eval-designer"],
+            tags=["evaluate", "host-workflow"],
         ):
-            evidence_traces = _traces_for_sessions(
-                sessions[session_id] for session_id in sorted(distinct)
-            )
-            _ensure_artifacts(
+            _test_recurrence_evaluator(
                 issue=issue,
                 store=store,
                 evaluator_model=config.models.evaluator or config.models.investigator,
+                policy=config.evaluators,
                 evidence_traces=evidence_traces,
-                controls=_matched_controls(evidence_traces, controls),
-                evidence_sessions=[sessions[session_id] for session_id in sorted(distinct)],
+                controls=matched_controls,
+            )
+        with tracer.span(
+            "traceport-agent.regression-assertions",
+            metadata={
+                "scan_id": report.id,
+                "source_provider": config.trace.provider,
+                "source_project": config.trace.project,
+                "issue_id": issue.id,
+                "pipeline_stage": "regression_assertions",
+            },
+            tags=["regression", "host-workflow"],
+        ):
+            _create_regression_assertions(
+                issue=issue,
+                store=store,
+                evidence_sessions=evidence_sessions,
                 records=record_by_id,
                 redactor=redactor,
             )
 
 
-def _ensure_artifacts(
+def _test_recurrence_evaluator(
     *,
     issue: Issue,
     store: StateStore,
     evaluator_model: str,
+    policy: EvaluatorPolicyConfig,
     evidence_traces: list[Trace],
     controls: list[Trace],
-    evidence_sessions: list[Session],
-    records: dict[str, CompactSessionRecord],
-    redactor: Redactor,
 ) -> None:
+    """Build and sample-test the issue's host-controlled recurrence evaluator."""
     evaluator = _default_evaluator(issue)
     if evaluator is not None:
         evaluator = test_evaluator(
@@ -391,9 +407,25 @@ def _ensure_artifacts(
             evidence_traces,
             controls,
             judge=LangChainJudge(evaluator_model),
+            min_evidence_traces=policy.min_evidence_traces,
+            min_control_traces=policy.min_control_traces,
+            min_sensitivity=policy.min_sensitivity,
+            min_specificity=policy.min_specificity,
         )
         store.save_evaluator(evaluator)
         issue.evaluator_id = evaluator.id
+        store.save_issue(issue)
+
+
+def _create_regression_assertions(
+    *,
+    issue: Issue,
+    store: StateStore,
+    evidence_sessions: list[Session],
+    records: dict[str, CompactSessionRecord],
+    redactor: Redactor,
+) -> None:
+    """Create redacted assertion examples independently from evaluator testing."""
     example_ids: list[str] = []
     for session in evidence_sessions:
         record = records[session.id]

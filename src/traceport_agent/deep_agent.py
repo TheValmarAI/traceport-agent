@@ -14,20 +14,12 @@ from traceport.inspection import build_transcript_view, effective_token_total
 from traceport_agent.analyzer import SignalAnalyzer
 from traceport_agent.config import AgentConfig
 from traceport_agent.dispatch import LogDispatcher, build_handoff
-from traceport_agent.evaluators import (
-    LangChainJudge,
-)
-from traceport_agent.evaluators import (
-    test_evaluator as validate_evaluator,
-)
 from traceport_agent.inspection import bounded_session_context
 from traceport_agent.issues import IssueLifecycle
 from traceport_agent.models import (
     CandidateFinding,
     CandidateFindingBatch,
     CompactSessionRecord,
-    EvaluatorSpec,
-    RegressionExample,
     SessionEvidence,
 )
 from traceport_agent.privacy import Redactor
@@ -323,7 +315,6 @@ def create_traceport_agent(
     from langchain.agents.structured_output import ToolStrategy
     from langchain.tools import tool
 
-    traces = {trace.id: trace for session in sessions.values() for trace in session.full_traces}
     toolbox = AgentToolbox(
         records,
         sessions,
@@ -412,55 +403,6 @@ def create_traceport_agent(
                 "cluster_key": candidate.cluster_key,
             }
         )
-
-    @tool
-    def test_evaluator(
-        evaluator_json: str,
-        evidence_trace_ids: list[str],
-        control_trace_ids: list[str],
-    ) -> str:
-        """Request host-side execution of a safe evaluator specification."""
-        evaluator = EvaluatorSpec.model_validate_json(evaluator_json)
-        issue = store.get_issue(evaluator.issue_id)
-        redactor = Redactor(config.privacy.extra_secret_patterns)
-        evaluator.name = redactor.redact(evaluator.name, limit=200)
-        if evaluator.prompt is not None:
-            evaluator.prompt = redactor.redact(evaluator.prompt, limit=4000)
-        for predicate in evaluator.predicates:
-            if isinstance(predicate.value, str):
-                predicate.value = redactor.redact(predicate.value, limit=1000)
-        tested = validate_evaluator(
-            evaluator,
-            [traces[trace_id] for trace_id in evidence_trace_ids],
-            [traces[trace_id] for trace_id in control_trace_ids],
-            judge=LangChainJudge(config.models.evaluator or config.models.investigator),
-        )
-        store.save_evaluator(tested)
-        issue.evaluator_id = tested.id
-        store.save_issue(issue)
-        return tested.model_dump_json()
-
-    @tool
-    def propose_regression_example(example_json: str) -> str:
-        """Submit a redacted assertion example for schema validation."""
-        example = RegressionExample.model_validate_json(example_json)
-        if example.session_id not in flagged:
-            raise PermissionError("Regression examples require an explicitly flagged session.")
-        issue = store.get_issue(example.issue_id)
-        redactor = Redactor(config.privacy.extra_secret_patterns)
-        example.context = redactor.redact(example.context, limit=2000)
-        if example.failed_output_excerpt is not None:
-            example.failed_output_excerpt = redactor.redact(
-                example.failed_output_excerpt,
-                limit=config.privacy.screener_message_chars,
-            )
-        for assertion in example.assertions:
-            assertion.value = redactor.redact(assertion.value, limit=1000)
-            assertion.basis = redactor.redact(assertion.basis, limit=2000)
-        store.save_regression_example(example)
-        issue.regression_example_ids = sorted(set([*issue.regression_example_ids, example.id]))
-        store.save_issue(issue)
-        return json.dumps({"stored": True, "example_id": example.id})
 
     @tool
     def update_agent_overview(proposal: str, issue_ids: list[str]) -> str:
@@ -572,21 +514,9 @@ def create_traceport_agent(
         "model": config.models.investigator,
         "permissions": [deny_writes],
     }
-    eval_designer: dict[str, Any] = {
-        "name": "eval-designer",
-        "description": "Design safe recurrence evaluators and grounded regression assertions.",
-        "system_prompt": (
-            "Use only structural DSL or Boolean structured judges. Never emit executable code."
-            f"{target_context}"
-        ),
-        "tools": [test_evaluator, propose_regression_example],
-        "skills": ["/skills/eval-design/"],
-        "model": config.models.evaluator,
-        "permissions": [deny_writes, deny_repo_read],
-    }
     skill_paths = [base_skill, "/skills/memory-curation/", "/skills/coding-agent-handoff/"]
     skill_paths.extend(user_skill_paths)
-    subagents: list[Any] = [screener, investigator, eval_designer]
+    subagents: list[Any] = [screener, investigator]
     return create_deep_agent(
         model=config.models.investigator,
         system_prompt=_supervisor_prompt(config),

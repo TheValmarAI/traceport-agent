@@ -81,6 +81,10 @@ def test_evaluator(
     controls: list[Trace],
     *,
     judge: Judge | None = None,
+    min_evidence_traces: int = 2,
+    min_control_traces: int = 2,
+    min_sensitivity: float = 0.8,
+    min_specificity: float = 0.8,
 ) -> EvaluatorSpec:
     """Run an evaluator against evidence and matched clean controls."""
     cases = [_case(spec, trace, expected=True, judge=judge) for trace in evidence] + [
@@ -102,12 +106,12 @@ def test_evaluator(
         cases=cases,
     )
     valid = (
-        len(evidence_cases) >= 2
-        and len(control_cases) >= 2
+        len(evidence_cases) >= min_evidence_traces
+        and len(control_cases) >= min_control_traces
         and sensitivity is not None
         and specificity is not None
-        and sensitivity >= 0.8
-        and specificity >= 0.8
+        and sensitivity >= min_sensitivity
+        and specificity >= min_specificity
         and all(case.outcome != "infrastructure_error" for case in cases)
     )
     spec.status = "validated_on_sample" if valid else "proposed"

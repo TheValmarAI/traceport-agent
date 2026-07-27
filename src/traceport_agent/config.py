@@ -89,11 +89,21 @@ class IssuePolicyConfig(BaseModel):
         return self.ordinary_min_evidence_sessions
 
 
+class EvaluatorPolicyConfig(BaseModel):
+    """Thresholds for promoting recurrence evaluators after sample testing."""
+
+    min_evidence_traces: int = Field(default=2, ge=1, le=100)
+    min_control_traces: int = Field(default=2, ge=1, le=100)
+    min_sensitivity: float = Field(default=0.8, ge=0.0, le=1.0)
+    min_specificity: float = Field(default=0.8, ge=0.0, le=1.0)
+
+
 class AgentConfig(BaseModel):
     trace: TraceConfig
     models: ModelConfig
     agent: AgentContextConfig = Field(default_factory=AgentContextConfig)
     issues: IssuePolicyConfig = Field(default_factory=IssuePolicyConfig)
+    evaluators: EvaluatorPolicyConfig = Field(default_factory=EvaluatorPolicyConfig)
     repository: RepositoryConfig = Field(default_factory=RepositoryConfig)
     privacy: PrivacyConfig = Field(default_factory=PrivacyConfig)
     signals: SignalPolicyConfig = Field(default_factory=SignalPolicyConfig)
@@ -140,6 +150,12 @@ def render_initial_config(
         "ordinary_min_evidence_sessions = 2",
         "safety_min_evidence_sessions = 1",
         "existing_min_evidence_sessions = 1",
+        "",
+        "[evaluators]",
+        "min_evidence_traces = 2",
+        "min_control_traces = 2",
+        "min_sensitivity = 0.8",
+        "min_specificity = 0.8",
         "",
         "[models]",
         f'investigator = "{_toml_string(model)}"',

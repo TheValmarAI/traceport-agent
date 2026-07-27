@@ -15,6 +15,10 @@ def test_existing_configs_keep_default_agent_and_issue_policy() -> None:
     assert config.issues.ordinary_min_evidence_sessions == 2
     assert config.issues.safety_min_evidence_sessions == 1
     assert config.issues.existing_min_evidence_sessions == 1
+    assert config.evaluators.min_evidence_traces == 2
+    assert config.evaluators.min_control_traces == 2
+    assert config.evaluators.min_sensitivity == 0.8
+    assert config.evaluators.min_specificity == 0.8
     assert config.signals.negative_feedback_max_score == 0.0
     assert config.signals.evaluator_failure_max_score == 0.0
 
@@ -35,6 +39,12 @@ ordinary_min_evidence_sessions = 3
 safety_min_evidence_sessions = 2
 existing_min_evidence_sessions = 2
 
+[evaluators]
+min_evidence_traces = 4
+min_control_traces = 5
+min_sensitivity = 0.9
+min_specificity = 0.95
+
 [models]
 investigator = "fake:test"
 """.strip()
@@ -51,6 +61,10 @@ investigator = "fake:test"
     assert config.issues.required_evidence_sessions("pii_leak", existing=False) == 2
     assert config.issues.required_evidence_sessions("guardrail_bypass", existing=False) == 2
     assert config.issues.required_evidence_sessions("hallucination", existing=True) == 2
+    assert config.evaluators.min_evidence_traces == 4
+    assert config.evaluators.min_control_traces == 5
+    assert config.evaluators.min_sensitivity == 0.9
+    assert config.evaluators.min_specificity == 0.95
 
 
 def test_initial_config_renders_new_sections(tmp_path) -> None:
@@ -71,7 +85,9 @@ def test_initial_config_renders_new_sections(tmp_path) -> None:
     assert "[agent]" in content
     assert 'description = ""' in content
     assert "[issues]" in content
+    assert "[evaluators]" in content
     assert "[signals]" in content
     assert config.agent.normalized_description is None
     assert config.issues.ordinary_min_evidence_sessions == 2
+    assert config.evaluators.min_evidence_traces == 2
     assert config.signals.negative_feedback_max_score == 0.0

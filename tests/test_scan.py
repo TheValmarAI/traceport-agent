@@ -59,6 +59,24 @@ def test_release_acceptance_loop(config, trace_client, tmp_path) -> None:
     assert "not sent" in first_dispatch.message
 
 
+def test_evaluator_thresholds_do_not_block_regression_assertions(
+    config, trace_client, tmp_path
+) -> None:
+    config.evaluators.min_evidence_traces = 3
+    store = StateStore(tmp_path / "state", config.state_identity)
+
+    run_scan(config, store, client=trace_client, analyzer=FixtureAnalyzer())
+    store.approve_overview()
+    report = run_scan(config, store, client=trace_client, analyzer=FixtureAnalyzer())
+
+    issue = store.get_issue(report.issues_created[0])
+    evaluator = store.get_evaluator(issue.evaluator_id or "")
+    assert evaluator.status == "proposed"
+    assert evaluator.validation is not None
+    assert evaluator.validation.evidence_count == 2
+    assert len(issue.regression_example_ids) == 2
+
+
 def test_configured_ordinary_evidence_threshold_controls_issue_creation(config, tmp_path) -> None:
     config.issues.ordinary_min_evidence_sessions = 1
     trace_client = TraceClient(adapter=MemoryAdapter([make_trace("one-loop", repeated_calls=3)]))

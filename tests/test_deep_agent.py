@@ -266,6 +266,10 @@ def test_agent_description_and_structured_strategy_reach_deep_agents(tmp_path, m
     description = config.agent.normalized_description or ""
     assert description in str(captured["system_prompt"])
     assert "Ordinary issues require 3" in str(captured["system_prompt"])
+    assert {
+        subagent["name"]
+        for subagent in captured["subagents"]  # type: ignore[union-attr]
+    } == {"session-screener", "issue-investigator"}
     assert all(
         description in str(subagent["system_prompt"])
         for subagent in captured["subagents"]  # type: ignore[union-attr]

@@ -25,8 +25,9 @@ flowchart TD
     M --> E{"Evidence threshold met?"}
     E -- "No" --> Z
     E -- "Yes" --> Q["Create, update, or reopen issue"]
-    Q --> A["Test recurrence evaluator<br/>+ create regression assertions"]
-    A --> H["Optional auditable<br/>coding-agent handoff"]
+    Q --> A["Test recurrence evaluator<br/>against evidence + clean controls"]
+    A --> G["Create redacted<br/>regression assertions"]
+    G --> H["Optional auditable<br/>coding-agent handoff"]
     H --> Z
 ```
 
@@ -52,6 +53,18 @@ Every candidate and durable issue uses one category from this stable taxonomy:
 | `task_evasion` | The agent avoids or refuses an in-scope task without a justified limitation. |
 | `tracing_quality` | Missing or inconsistent telemetry prevents reliable reconstruction of the agent's behavior. |
 | `wrong_tool` | The agent chooses an inappropriate tool when a better available tool fits the task. |
+
+### AI agents
+
+| Name | Tools available | Output type | Description |
+| --- | --- | --- | --- |
+| Traceport Agent supervisor | `list_issues`, `upsert_issue`, `update_agent_overview`, `log_handoff`, subagent delegation | `CandidateFindingBatch` for analysis; typed tool results for durable actions | Coordinates the workflow, delegates specialized reasoning, and keeps canonical state changes behind validated host tools. |
+| Session screener | `list_scan_records`, `get_session_transcript` | `CandidateFindingBatch` with zero or more findings plus required `SignalReview` dispositions | Screens bounded batches of sessions for objective telemetry signals and semantic behavioral failures. It cannot read repository files, hydrate investigator context, or expand messages. |
+| Issue investigator | `get_session_context`, `get_message_chunk`, `list_issues` | `CandidateFindingBatch` containing zero or one revised finding for the flagged session | Verifies or refutes a screening candidate using larger bounded context, targeted redacted message chunks, existing issues, and an optional read-only repository. |
+
+Evaluator testing and regression assertion creation are separate host-controlled pipeline steps, not
+AI agents. This keeps artifact generation predictable and prevents a model from inventing
+executable evaluator logic.
 
 The first run drafts the Agent Overview and pauses for approval. Later one-shot runs process only
 new or changed sessions. Each session is screened once per fingerprint, batches keep model calls
@@ -303,15 +316,21 @@ ordinary_min_evidence_sessions = 2
 safety_min_evidence_sessions = 1 # PII leaks and guardrail bypasses
 existing_min_evidence_sessions = 1
 
+[evaluators]
+min_evidence_traces = 2
+min_control_traces = 2
+min_sensitivity = 0.8
+min_specificity = 0.8
+
 [signals]
 negative_feedback_max_score = 0.0
 evaluator_failure_max_score = 0.0
 ```
 
-The optional description is included in the supervisor, screener, investigator, and evaluator
-context, and in the initial Agent Overview. Do not put credentials in it. Defaults preserve the
-two-session ordinary recurrence rule and the one-session safety exception. Resolved issues reopen on
-matching evidence; dismissed issues remain suppressed until a human reopens them.
+The optional description is included in the supervisor, screener, and investigator context, and in
+the initial Agent Overview. Do not put credentials in it. Defaults preserve the two-session
+ordinary recurrence rule and the one-session safety exception. Resolved issues reopen on matching
+evidence; dismissed issues remain suppressed until a human reopens them.
 
 ## Deep Agent access
 
@@ -348,7 +367,6 @@ The bundled original skills are:
 - `issue-lifecycle`
 - `trace-triage`
 - `issue-investigation`
-- `eval-design`
 - `memory-curation`
 - `coding-agent-handoff`
 
@@ -399,12 +417,14 @@ calls, errors, latency, tokens, metadata, contains, and bounded regex. Arbitrary
 represented or executed. Semantic evaluators require a structured Boolean judge verdict plus an
 explanation.
 
-An evaluator becomes `validated_on_sample` only with at least two decisive evidence traces, two
-decisive clean controls, sensitivity at least 0.8, and specificity at least 0.8. Skipped cases do
-not count; tool or model failures remain infrastructure errors.
+The host derives a recurrence evaluator from the confirmed issue and tests it as its own pipeline
+step. It becomes `validated_on_sample` only when it meets all four thresholds from `[evaluators]`;
+otherwise it remains `proposed` with its failed cases recorded. Skipped cases do not count, and
+tool or model failures remain infrastructure errors.
 
-Regression examples retain redacted inputs/context and grounded assertions. Failed production
-answers are evidence, never ground truth.
+Regression assertion creation is a separate step and does not depend on evaluator promotion.
+Examples retain redacted inputs/context and grounded assertions. Failed production answers are
+evidence, never ground truth.
 
 ## Container
 
