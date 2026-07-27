@@ -1,4 +1,4 @@
 interface:
-  display_name: "Trace Triage"
-  short_description: "Screen compact production trace batches"
-  default_prompt: "Use $trace-triage to screen this compact trace batch for likely failures."
+  display_name: "Session Triage"
+  short_description: "Screen bounded production sessions"
+  default_prompt: "Use $trace-triage to screen this session batch for likely failures."

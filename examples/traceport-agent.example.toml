@@ -5,9 +5,19 @@ provider = "langsmith"
 project = "my-agent"
 bootstrap_days = 7
 overlap_minutes = 15
-max_traces = 500
+max_sessions = 500
 batch_size = 20
 concurrency = 4
+
+[agent]
+description = """
+Describe what the production agent is supposed to do, its users, and important boundaries.
+"""
+
+[issues]
+ordinary_min_evidence_sessions = 2
+safety_min_evidence_sessions = 1
+existing_min_evidence_sessions = 1
 
 [models]
 investigator = "openai:gpt-5.5"
@@ -18,5 +28,12 @@ url = "https://github.com/example/my-agent"
 ref = "main"
 
 [privacy]
-excerpt_chars = 500
+screener_message_chars = 1000
+screener_total_chars = 12000
+investigator_message_chars = 4000
+investigator_total_chars = 30000
 extra_secret_patterns = []
+
+[signals]
+negative_feedback_max_score = 0.0
+evaluator_failure_max_score = 0.0

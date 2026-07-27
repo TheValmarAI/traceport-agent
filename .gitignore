@@ -2,7 +2,11 @@
 .ruff_cache/
 .mypy_cache/
 .venv/
+.env
+.env.*
+!.env.example
 __pycache__/
 dist/
 state/
+.traceport-agent/
 traceport-agent.toml

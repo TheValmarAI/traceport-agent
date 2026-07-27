@@ -36,6 +36,11 @@ jobs:
         env:
           LANGSMITH_API_KEY: ${{ secrets.LANGSMITH_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          # Optional, isolated tracing for Traceport Agent itself. Configure all four.
+          TRACEPORT_AGENT_LANGSMITH_API_KEY: ${{ secrets.TRACEPORT_AGENT_LANGSMITH_API_KEY }}
+          TRACEPORT_AGENT_LANGSMITH_ENDPOINT: ${{ secrets.TRACEPORT_AGENT_LANGSMITH_ENDPOINT }}
+          TRACEPORT_AGENT_LANGSMITH_WORKSPACE_ID: ${{ secrets.TRACEPORT_AGENT_LANGSMITH_WORKSPACE_ID }}
+          TRACEPORT_AGENT_LANGSMITH_PROJECT: ${{ secrets.TRACEPORT_AGENT_LANGSMITH_PROJECT }}
         run: traceport-agent run
 
       - name: Save state

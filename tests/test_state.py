@@ -5,7 +5,7 @@ import json
 import pytest
 
 from traceport_agent.issues import IssueLifecycle
-from traceport_agent.models import CandidateFinding, IssueCategory, TraceEvidence
+from traceport_agent.models import CandidateFinding, IssueCategory, SessionEvidence
 from traceport_agent.state import StateIdentityError, StateStore
 
 
@@ -29,7 +29,7 @@ def test_issue_matching_suppression_and_reopening(tmp_path) -> None:
     store.initialize()
     lifecycle = IssueLifecycle(store)
     finding = CandidateFinding(
-        trace_id="t1",
+        session_id="s1",
         category=IssueCategory.AGENT_LOOPING,
         cluster_key="agent_looping:lookup",
         title="Loop",
@@ -39,7 +39,15 @@ def test_issue_matching_suppression_and_reopening(tmp_path) -> None:
     )
     issue, action = lifecycle.upsert(
         finding,
-        [TraceEvidence(provider="memory", project="demo", trace_id="t1", reason="loop")],
+        [
+            SessionEvidence(
+                provider="memory",
+                project="demo",
+                session_id="s1",
+                trace_ids=["t1"],
+                reason="loop",
+            )
+        ],
     )
     assert issue is not None and action == "created"
     prioritized = lifecycle.set_priority(issue.id, "urgent")
@@ -47,15 +55,31 @@ def test_issue_matching_suppression_and_reopening(tmp_path) -> None:
     assert prioritized.severity == "medium"
     lifecycle.transition(issue.id, "resolved")
     reopened, action = lifecycle.upsert(
-        finding.model_copy(update={"trace_id": "t2"}),
-        [TraceEvidence(provider="memory", project="demo", trace_id="t2", reason="loop")],
+        finding.model_copy(update={"session_id": "s2"}),
+        [
+            SessionEvidence(
+                provider="memory",
+                project="demo",
+                session_id="s2",
+                trace_ids=["t2"],
+                reason="loop",
+            )
+        ],
     )
     assert reopened is not None and action == "reopened"
     assert len(reopened.evidence) == 2
     lifecycle.transition(issue.id, "dismissed")
     suppressed, action = lifecycle.upsert(
-        finding.model_copy(update={"trace_id": "t3"}),
-        [TraceEvidence(provider="memory", project="demo", trace_id="t3", reason="loop")],
+        finding.model_copy(update={"session_id": "s3"}),
+        [
+            SessionEvidence(
+                provider="memory",
+                project="demo",
+                session_id="s3",
+                trace_ids=["t3"],
+                reason="loop",
+            )
+        ],
     )
     assert suppressed is None and action == "suppressed"
 

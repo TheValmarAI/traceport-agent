@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from argparse import Namespace
+
 from traceport_agent.cli import main
 
 
@@ -37,3 +39,49 @@ def test_init_writes_no_credentials_and_first_run_requests_approval(tmp_path) ->
     )
     assert result == 0
     assert (state_path / "memories" / "AGENTS.md").exists()
+
+
+def test_doctor_reports_credential_free_self_tracing_status(tmp_path, monkeypatch, capsys) -> None:
+    from traceport_agent.cli import _doctor
+
+    config_path = tmp_path / "traceport-agent.toml"
+    config_path.write_text(
+        """
+[trace]
+provider = "memory"
+project = "demo"
+
+[models]
+investigator = "fake:test"
+""".strip()
+        + "\n",
+        encoding="utf-8",
+    )
+
+    class FakeTracer:
+        enabled = True
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr("traceport_agent.cli.TraceClient.from_env", lambda provider: object())
+    monkeypatch.setattr("traceport_agent.cli._validate_model", lambda model: None)
+    monkeypatch.setattr(
+        "traceport_agent.cli.AgentTracer.from_environment",
+        lambda config: FakeTracer(),
+    )
+
+    result = _doctor(
+        Namespace(
+            config=config_path,
+            state=tmp_path / "state",
+        )
+    )
+    output = capsys.readouterr().out
+
+    assert result == 0
+    assert (
+        "ok  self-tracing: configured with isolated endpoint, workspace, project, and API key"
+        in output
+    )
+    assert "agent-key" not in output

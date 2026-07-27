@@ -18,8 +18,10 @@ classifiers = [
 dependencies = [
     "deepagents>=0.6.12,<0.7",
     "langchain-openai>=1.1,<2",
+    "langsmith>=0.10.10,<0.11",
     "pydantic>=2.0",
-    "traceport>=0.1.0,<0.2",
+    "python-dotenv>=1.0,<2",
+    "traceport>=0.2.0,<0.3",
 ]
 
 [project.urls]
@@ -29,13 +31,13 @@ Issues = "https://github.com/TheValmarAI/traceport-agent/issues"
 Source = "https://github.com/TheValmarAI/traceport-agent"
 
 [project.optional-dependencies]
-braintrust = ["traceport[braintrust]>=0.1.0,<0.2"]
-datadog = ["traceport[datadog]>=0.1.0,<0.2"]
-langfuse = ["traceport[langfuse]>=0.1.0,<0.2"]
-langsmith = ["traceport[langsmith]>=0.1.0,<0.2"]
-logfire = ["traceport[logfire]>=0.1.0,<0.2"]
-phoenix = ["traceport[phoenix]>=0.1.0,<0.2"]
-weave = ["traceport[weave]>=0.1.0,<0.2"]
+braintrust = ["traceport[braintrust]>=0.2.0,<0.3"]
+datadog = ["traceport[datadog]>=0.2.0,<0.3"]
+langfuse = ["traceport[langfuse]>=0.2.0,<0.3"]
+langsmith = ["traceport[langsmith]>=0.2.0,<0.3"]
+logfire = ["traceport[logfire]>=0.2.0,<0.3"]
+phoenix = ["traceport[phoenix]>=0.2.0,<0.3"]
+weave = ["traceport[weave]>=0.2.0,<0.3"]
 
 [project.scripts]
 traceport-agent = "traceport_agent.cli:main"
@@ -61,10 +63,14 @@ only-include = [
     "/LICENSE",
     "/CHANGELOG.md",
     "/Dockerfile",
+    "/.env.example",
     "/pyproject.toml",
     "/src/traceport_agent",
     "/examples",
 ]
+
+[tool.hatch.build.targets.sdist.force-include]
+"src/traceport_agent/skills" = "src/traceport_agent/skills"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/traceport_agent"]
@@ -87,3 +93,6 @@ packages = ["traceport_agent"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+
+[tool.uv.sources]
+traceport = { path = "../traceport", editable = true }

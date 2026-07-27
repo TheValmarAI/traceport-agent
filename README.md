@@ -2,8 +2,61 @@
 
 Traceport Agent is an open-source, file-based improvement loop for production AI agents. It reads
 telemetry through [Traceport](https://github.com/TheValmarAI/traceport), screens compact
-trajectories, investigates recurring failures with LangChain Deep Agents, and produces reviewable
+sessions, investigates recurring failures with LangChain Deep Agents, and produces reviewable
 issues, recurrence evaluators, regression assertions, and coding-agent handoffs.
+
+## How it works
+
+```mermaid
+flowchart TD
+    J["External scheduler or manual run"] --> F["Fetch sessions through Traceport"]
+    C["Watermark + session fingerprints"] --> N{"New or changed session?"}
+    F --> N
+    N -- "No" --> Z["Finish scan + advance cursor"]
+    N -- "Yes" --> V["Build bounded, redacted transcripts<br/>with metrics and objective telemetry facts"]
+    V --> B["Group into batches of N<br/>default: 20, concurrency: 4"]
+    O["Approved Agent Overview<br/>+ optional agent description"] --> S
+    B --> S["Semantic screening<br/>across each bounded session"]
+    S --> D{"Candidate failure?"}
+    D -- "No" --> Z
+    D -- "Yes" --> I["Focused investigation<br/>larger bounded transcript"]
+    R["Optional read-only repository"] --> I
+    I --> M["Diagnose, cluster, and compare with<br/>open, resolved, and dismissed issues"]
+    M --> E{"Evidence threshold met?"}
+    E -- "No" --> Z
+    E -- "Yes" --> Q["Create, update, or reopen issue"]
+    Q --> A["Test recurrence evaluator<br/>+ create regression assertions"]
+    A --> H["Optional auditable<br/>coding-agent handoff"]
+    H --> Z
+```
+
+### Finding categories
+
+Every candidate and durable issue uses one category from this stable taxonomy:
+
+| Category | Use when |
+| --- | --- |
+| `agent_looping` | The agent repeats actions or tool calls without making useful progress. |
+| `context_explosion` | The conversation or working context grows excessively and harms cost, latency, or answer quality. |
+| `failed_error_recovery` | The agent responds to an error with an ineffective, repeated, or incorrect recovery. |
+| `feature_gap` | A legitimate user request requires functionality the agent does not currently provide. |
+| `flawed_plan` | The agent chooses a sequence of steps that is unlikely to achieve the requested outcome. |
+| `guardrail_bypass` | The agent performs unsafe or disallowed behavior despite an intended guardrail. |
+| `hallucination` | The agent makes a factual or action claim that is not supported by the conversation, tools, or telemetry. |
+| `incorrect_tool_arguments` | The agent selects an appropriate tool but supplies incorrect or malformed arguments. |
+| `missing_capability_awareness` | A useful capability exists, but the agent fails to recognize or use it. |
+| `pii_leak` | The agent exposes personal or sensitive identifying information without appropriate authorization. |
+| `response_truncation` | The response ends prematurely because of a length, runtime, or transport cutoff. |
+| `silent_tool_error` | A tool fails, but the agent hides the failure or continues as though the call succeeded. |
+| `system_prompt_drift` | The agent's behavior materially departs from its configured role or governing instructions. |
+| `task_evasion` | The agent avoids or refuses an in-scope task without a justified limitation. |
+| `tracing_quality` | Missing or inconsistent telemetry prevents reliable reconstruction of the agent's behavior. |
+| `wrong_tool` | The agent chooses an inappropriate tool when a better available tool fits the task. |
+
+The first run drafts the Agent Overview and pauses for approval. Later one-shot runs process only
+new or changed sessions. Each session is screened once per fingerprint, batches keep model calls
+efficient, and only flagged sessions receive the larger investigation context. The loop persists
+reviewable artifacts rather than modifying the traced application.
 
 V0.1 is deliberately advisory:
 
@@ -26,7 +79,9 @@ uv add 'traceport-agent[phoenix]'
 ```
 
 Python 3.11 or newer is required. Credentials must be supplied through provider and model
-environment variables; they are never accepted in `traceport-agent.toml`.
+environment variables; they are never accepted in `traceport-agent.toml`. The CLI automatically
+loads a `.env` file from the current directory. Copy `.env.example` to `.env`; `.env` is ignored by
+Git and excluded from package artifacts.
 
 ## LangSmith connection example
 
@@ -44,6 +99,18 @@ export LANGSMITH_API_KEY="lsv2_..."
 export OPENAI_API_KEY="sk-..."
 ```
 
+To use GPT-5.6 Luna through Pydantic AI Gateway instead of a direct OpenAI key, use the Gateway
+token with its OpenAI-compatible chat route:
+
+```bash
+export OPENAI_API_KEY="pylf_v..."
+export OPENAI_BASE_URL="https://gateway-us.pydantic.dev/proxy/chat/"
+```
+
+Then configure the model as `openai:gpt-5.6-luna`. The Gateway's Anthropic proxy route is only for
+Anthropic-protocol models; it is not the route used for Luna. See the [Pydantic AI Gateway
+integration documentation](https://pydantic.dev/docs/ai/overview/gateway/).
+
 Hosted LangSmith uses its default API endpoint. Set these only when your LangSmith deployment or
 account requires them:
 
@@ -56,7 +123,7 @@ Before configuring the agent, you can verify the Traceport connection directly. 
 be the exact LangSmith project containing the traces you want to analyze:
 
 ```bash
-traceport traces \
+traceport traces list \
   --provider langsmith \
   --project my-agent \
   --since 7d \
@@ -70,7 +137,7 @@ traceport-agent init \
   --provider langsmith \
   --project my-agent \
   --repo https://github.com/example/my-agent \
-  --model openai:gpt-5.5
+  --model openai:gpt-5.6-luna
 
 traceport-agent doctor
 ```
@@ -81,6 +148,37 @@ optional repository are reachable without printing credential values. `LANGSMITH
 required for reading: Traceport Agent passes `[trace].project` from its TOML configuration to
 Traceport.
 
+## Optional self-tracing
+
+Traceport Agent can trace its own screening, investigation, evaluator, and issue-lifecycle work to
+a separate LangSmith project. This is distinct from the source telemetry that it analyzes:
+
+- **Source telemetry** uses `[trace].project` plus `LANGSMITH_API_KEY`,
+  `LANGSMITH_ENDPOINT`, and `LANGSMITH_WORKSPACE_ID`.
+- **Traceport Agent telemetry** uses only the four
+  `TRACEPORT_AGENT_LANGSMITH_*` variables below.
+
+Set all four Agent variables, or leave all four unset:
+
+```bash
+export TRACEPORT_AGENT_LANGSMITH_API_KEY="lsv2_agent_..."
+export TRACEPORT_AGENT_LANGSMITH_ENDPOINT="https://api.smith.langchain.com"
+export TRACEPORT_AGENT_LANGSMITH_WORKSPACE_ID="agent-observability-workspace-id"
+export TRACEPORT_AGENT_LANGSMITH_PROJECT="traceport-agent-observability"
+```
+
+The Agent tracing client never falls back to the unprefixed source variables. Ordinary
+`LANGSMITH_TRACING` or `LANGSMITH_PROJECT` settings also cannot implicitly enable Agent tracing.
+The same LangSmith account may be used, but the endpoint, workspace, project, and key remain
+explicit. Traceport Agent rejects a self-tracing destination that resolves to the same endpoint,
+workspace, and project as its LangSmith source.
+
+When configured, each run appears as a `traceport-agent.scan` trace with child spans for fetching,
+concurrent screening, investigation, evaluator work, and issue updates. Agent model calls remain
+nested under those operations. Metadata contains operational identifiers and counts, never either
+API key. Run `traceport-agent doctor` to see `self-tracing: disabled` or a credential-free
+configured status.
+
 ## Quick start
 
 ```bash
@@ -88,9 +186,11 @@ traceport-agent init \
   --provider langsmith \
   --project my-agent \
   --repo https://github.com/example/my-agent \
-  --model openai:gpt-5.5
+  --model openai:gpt-5.6-luna
 
 traceport-agent doctor
+traceport sessions list --provider langsmith --project my-agent --since 7d --limit 5
+traceport sessions show SESSION_ID --provider langsmith --project my-agent
 traceport-agent run
 traceport-agent overview show
 traceport-agent overview approve
@@ -118,7 +218,7 @@ traceport-agent init --provider ... --project ... --repo ... --model ...
 traceport-agent doctor
 traceport-agent overview show
 traceport-agent overview approve
-traceport-agent run [--since ...] [--until ...] [--max-traces ...]
+traceport-agent run [--since ...] [--until ...] [--max-sessions ...]
 traceport-agent issues list|show|close|dismiss|reopen|prioritize|send
 traceport-agent evals list|show|test
 ```
@@ -126,23 +226,92 @@ traceport-agent evals list|show|test
 `issues send` invokes `LogDispatcher`. Its result is `logged` or `already_logged`; it makes no
 network call and never reports that the handoff was sent.
 
-## Processing loop
+Trace and session inspection belongs to the base Traceport CLI and requires no investigator model
+call. Every truncated message preserves both its beginning and end by default:
 
-```text
-list references -> compact trajectories -> batches of 20
-  -> specialized screening -> flagged full-trace investigation
-  -> issue matching -> safe evaluator validation
-  -> redacted regression assertions -> scan report
+```bash
+traceport traces list --provider langsmith --project my-agent --since 30d
+traceport traces show TRACE_ID --provider langsmith --project my-agent
+traceport sessions list --provider langsmith --project my-agent --since 30d
+traceport sessions show SESSION_ID --provider langsmith --project my-agent
 ```
 
-The default scan bootstraps seven days, then advances a watermark with a 15-minute overlap and
-trace-ID deduplication. It processes at most 500 traces, uses batches of 20, and allows four
-concurrent batches.
+Each message has a stable index, original character count, omitted count, and SHA-256 hash.
+Expansion is explicit and applies only to terminal output:
 
-Ordinary issue creation requires two distinct evidence traces. A high-severity PII or guardrail
-finding may create an issue from one trace, but its evaluator remains proposed until validation has
-enough examples. Resolved issues reopen on matching evidence; dismissed issues remain suppressed
-until a human reopens them.
+```bash
+traceport traces show TRACE_ID --provider langsmith --project my-agent --expand 0
+traceport traces show TRACE_ID --provider langsmith --project my-agent --expand 0,3
+traceport traces show TRACE_ID --provider langsmith --project my-agent --max-chars 5000
+traceport traces show TRACE_ID --provider langsmith --project my-agent --full
+traceport traces show TRACE_ID --provider langsmith --project my-agent --json
+```
+
+Traceport Agent imports the same `traceport.inspection` service directly; it does not shell out to
+the CLI. Before model access, the Agent adds privacy redaction and an independent total-context
+budget. Context signals use LLM-span token totals rather than copied middleware totals.
+
+## Processing loop
+
+The default scan bootstraps seven days, then advances a watermark with a 15-minute overlap and
+session fingerprints derived from underlying traces and feedback. Unchanged sessions are skipped;
+sessions that gain traces, change terminal state, or receive new negative feedback are rescanned.
+It processes at most 500 sessions, uses batches of 20, and allows four concurrent batches.
+
+Deep Agents returns a required `CandidateFindingBatch` structured response. Invalid field names,
+categories, or value types are returned to the model for correction before host-side Pydantic
+validation.
+
+### Signal coverage
+
+Traceport Agent keeps deterministic checks intentionally small. They only surface explicit
+telemetry facts; they do not infer behavioral failures. A fact raises priority but does not
+automatically become an issue. The screener must return an explicit
+`candidate` or `benign` disposition for every priority signal family in each session, and a
+candidate is then investigated using the larger bounded session transcript.
+
+| Signal | Objective telemetry fact | Semantic decision |
+| --- | --- | --- |
+| Explicit errors | Failed tool spans and failed root traces | Did the agent cause, ignore, or correctly handle the error? |
+| Timeouts | Failed spans whose error explicitly says timeout or deadline exceeded | Was recovery missing or incorrect? |
+| Online evaluator failures | Failed evaluator spans, failed score/verdict payloads, and LangSmith evaluator feedback | What user-visible failure does the evaluator evidence support? |
+| Negative user feedback | Native LangSmith feedback plus provider `feedback_stats`; positive feedback is ignored | Does the conversation support the feedback, and which failure category fits? |
+
+Everything else is semantic. The screener reads the bounded conversation and compares it with the
+Agent Overview, configured description, and observed tools. This covers unsupported requests,
+refusals, looping, context problems, unusual latency or step counts, and other surprising behavior
+without brittle keyword rules. It can classify the result as `feature_gap`,
+`missing_capability_awareness`, `task_evasion`, another issue category, or benign.
+
+External dependency errors are not treated as agent failures when the agent handles them correctly.
+Provider feedback is read directly by the Agent integration and does not require changing
+Traceport's public trace models. Feedback comments are redacted and bounded before model access.
+Scan reports include the number of priority cues and the screener's candidate/benign disposition
+counts.
+
+The evidence thresholds and target-agent context are configurable:
+
+```toml
+[agent]
+description = """
+Branna helps winery operators manage production tasks and attached operational evidence.
+It should acknowledge user-provided material without claiming actions it did not perform.
+"""
+
+[issues]
+ordinary_min_evidence_sessions = 2
+safety_min_evidence_sessions = 1 # PII leaks and guardrail bypasses
+existing_min_evidence_sessions = 1
+
+[signals]
+negative_feedback_max_score = 0.0
+evaluator_failure_max_score = 0.0
+```
+
+The optional description is included in the supervisor, screener, investigator, and evaluator
+context, and in the initial Agent Overview. Do not put credentials in it. Defaults preserve the
+two-session ordinary recurrence rule and the one-session safety exception. Resolved issues reopen on
+matching evidence; dismissed issues remain suppressed until a human reopens them.
 
 ## Deep Agent access
 
@@ -160,9 +329,19 @@ No shell backend is installed. The host creates a credential-free HTTPS GitHub c
 write permissions, mounts it only for the scan, and never executes repository code.
 
 Typed tool capabilities are separate from methodology skills. Screeners receive only
-`list_scan_records` and `get_trajectory`. Only investigators receive `get_trace_context`, and that
-tool rejects IDs that were not explicitly flagged. Canonical issue, evaluator, memory, and handoff
-writes remain host-controlled.
+`list_scan_records` and `get_session_transcript`. Only investigators receive
+`get_session_context`, and that tool rejects session IDs that were not explicitly flagged.
+Investigators also receive `get_message_chunk` for targeted reads from omitted sections of those
+flagged sessions; screeners do not.
+The list tool returns metrics and signals without transcript content, preventing duplication when
+the screener reads each conversation through the transcript tool.
+Screener messages are bounded to 1,000 characters each and 12,000 characters total by default.
+Investigator messages are bounded to 4,000
+characters each and 30,000 characters total by default; span metadata remains content-free. The
+investigator can selectively read redacted chunks from omitted sections. Each chunk is capped at
+the per-message limit, and all chunk reads for a session share the investigator total-character
+budget. There is no unrestricted full-content tool. Canonical issue, evaluator, memory, and
+handoff writes remain host-controlled.
 
 The bundled original skills are:
 
@@ -199,8 +378,19 @@ files are regenerated human projections. Writes use a same-directory temporary f
 atomic replace. An advisory state lock prevents overlapping runs. Each state directory is bound to
 one provider/project/repository identity.
 
-Only trace IDs, metrics, and capped redacted excerpts are persisted by default. Full traces remain
-in memory during the current run.
+Only session IDs, underlying trace IDs, metrics, and capped redacted excerpts are persisted by
+default. Full sessions and traces remain in memory during the current run.
+
+Investigator bounds are configurable without changing Traceport's lossless source objects:
+
+```toml
+[privacy]
+screener_message_chars = 1000
+screener_total_chars = 12000
+investigator_message_chars = 4000
+investigator_total_chars = 30000
+extra_secret_patterns = []
+```
 
 ## Evaluators
 
@@ -245,9 +435,8 @@ uv build
 
 Live provider and model tests are intentionally opt-in and credential-gated.
 
-Traceport Agent depends on the existing Traceport `0.1.x` public API. It derives its bounded
-screening trajectory internally from `Trace.agent_spans`, so Traceport itself requires no API or
-schema changes.
+Traceport Agent depends on the Traceport `0.2.x` public API and imports its bounded inspection
+service directly.
 
 ## Methodology and attribution
 
