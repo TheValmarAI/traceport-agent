@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
@@ -40,6 +41,14 @@ from traceport_agent.signals import (
 )
 from traceport_agent.state import StateStore
 
+ProgressCallback = Callable[[str], None]
+
+
+def _emit_progress(progress: ProgressCallback | None, message: str) -> None:
+    """Emit content-free progress when the caller explicitly requests it."""
+    if progress is not None:
+        progress(message)
+
 
 def run_scan(
     config: AgentConfig,
@@ -52,11 +61,16 @@ def run_scan(
     until: datetime | None = None,
     max_sessions: int | None = None,
     tracer: AgentTracer | None = None,
+    progress: ProgressCallback | None = None,
 ) -> ScanReport:
     """Run one bounded scan under the state lock and isolated tracing context."""
     active_tracer = tracer or AgentTracer.from_environment(config)
     owns_tracer = tracer is None
     report = _new_report("completed")
+    _emit_progress(
+        progress,
+        f"Starting scan for {config.trace.provider}/{config.trace.project}.",
+    )
     try:
         with (
             active_tracer.context(),
@@ -73,9 +87,9 @@ def run_scan(
                     "source_provider": config.trace.provider,
                     "source_project": config.trace.project,
                     "session_count": 0,
-                    "agent_role": "supervisor",
+                    "component": "host",
                 },
-                tags=["scan", "supervisor"],
+                tags=["scan", "host"],
             ) as root_run,
         ):
             result = _run_scan(
@@ -89,6 +103,7 @@ def run_scan(
                 since=since,
                 until=until,
                 max_sessions=max_sessions,
+                progress=progress,
             )
             if root_run is not None:
                 root_run.add_metadata(
@@ -107,6 +122,16 @@ def run_scan(
                         "issues_reopened": len(result.issues_reopened),
                     }
                 )
+            _emit_progress(
+                progress,
+                (
+                    f"Scan finished with status {result.status}: "
+                    f"{result.screened_sessions} screened, {result.candidates} candidates, "
+                    f"{len(result.issues_created)} created, "
+                    f"{len(result.issues_updated)} updated, "
+                    f"{len(result.issues_reopened)} reopened."
+                ),
+            )
             return result
     finally:
         if owns_tracer:
@@ -125,11 +150,17 @@ def _run_scan(
     since: datetime | None,
     until: datetime | None,
     max_sessions: int | None,
+    progress: ProgressCallback | None,
 ) -> ScanReport:
     with store.lock():
         if not store.overview_path.exists():
             store.write_overview_draft(_overview_draft(config))
+            _emit_progress(progress, "Created the initial Agent Overview draft.")
         if not store.overview_is_approved():
+            _emit_progress(
+                progress,
+                "Agent Overview approval is required before session analysis.",
+            )
             report.status = "approval_required"
             report.completed_at = utc_now()
             report.metadata["overview_path"] = str(store.overview_path)
@@ -140,15 +171,22 @@ def _run_scan(
         cursor = store.load_cursor()
         scan_since = since or _next_since(config, cursor)
         limit = min(max_sessions or config.trace.max_sessions, 500)
+        _emit_progress(
+            progress,
+            (
+                f"Fetching up to {limit} sessions since {scan_since.isoformat()} "
+                f"from {config.trace.provider}/{config.trace.project}."
+            ),
+        )
         with tracer.span(
             "traceport-agent.fetch",
             metadata={
                 "scan_id": report.id,
                 "source_provider": config.trace.provider,
                 "source_project": config.trace.project,
-                "agent_role": "supervisor",
+                "component": "host",
             },
-            tags=["fetch", "supervisor"],
+            tags=["fetch", "host"],
         ) as fetch_run:
             refs = source.list_sessions(
                 project=config.trace.project,
@@ -192,6 +230,13 @@ def _run_scan(
                 )
                 for session in sessions.values()
             ]
+            _emit_progress(
+                progress,
+                (
+                    f"Fetched {len(refs)} sessions: {len(records)} new or changed, "
+                    f"{len(refs) - len(records)} unchanged."
+                ),
+            )
             report.metadata["priority_signal_count"] = sum(
                 is_priority_signal(signal) for record in records for signal in record.signals
             )
@@ -211,8 +256,25 @@ def _run_scan(
         ]
         findings: list[CandidateFinding] = []
         if batches:
+            batch_count = len(batches)
+            _emit_progress(
+                progress,
+                (
+                    f"Screening {len(records)} sessions in {batch_count} batch"
+                    f"{'' if batch_count == 1 else 'es'} "
+                    f"(up to {config.trace.batch_size} per batch, "
+                    f"concurrency {config.trace.concurrency})."
+                ),
+            )
 
-            def screen_batch(batch: list[CompactSessionRecord]) -> list[CandidateFinding]:
+            def screen_batch(
+                indexed_batch: tuple[int, list[CompactSessionRecord]],
+            ) -> list[CandidateFinding]:
+                batch_index, batch = indexed_batch
+                _emit_progress(
+                    progress,
+                    f"Screening batch {batch_index}/{batch_count} ({len(batch)} sessions).",
+                )
                 with tracer.span(
                     "traceport-agent.screen",
                     metadata={
@@ -224,22 +286,47 @@ def _run_scan(
                     },
                     tags=["screen", "screener"],
                 ):
-                    return active_analyzer.screen_batch(batch)
+                    result = active_analyzer.screen_batch(batch)
+                _emit_progress(
+                    progress,
+                    (
+                        f"Finished batch {batch_index}/{batch_count}: "
+                        f"{len(result)} candidate findings."
+                    ),
+                )
+                return result
 
             with ContextThreadPoolExecutor(max_workers=config.trace.concurrency) as executor:
-                for batch_findings in executor.map(screen_batch, batches):
+                indexed_batches = list(enumerate(batches, start=1))
+                for batch_findings in executor.map(screen_batch, indexed_batches):
                     findings.extend(batch_findings)
-        signal_review_counts = getattr(active_analyzer, "required_signal_review_counts", None)
-        if signal_review_counts is not None:
-            report.metadata["required_signal_reviews"] = signal_review_counts
+        else:
+            _emit_progress(progress, "No new or changed sessions require screening.")
+        signal_assessment_counts = getattr(active_analyzer, "signal_assessment_counts", None)
+        if signal_assessment_counts is not None:
+            report.metadata["signal_assessments"] = signal_assessment_counts
         findings = _deduplicate_findings(findings)
         report.candidates = len(findings)
         report.hydrated_sessions = len({finding.session_id for finding in findings})
+        _emit_progress(
+            progress,
+            (
+                f"Screening produced {len(findings)} candidate findings across "
+                f"{report.hydrated_sessions} sessions."
+            ),
+        )
 
         investigated: list[CandidateFinding] = []
-        for finding in findings:
+        for finding_index, finding in enumerate(findings, start=1):
             if finding.session_id not in sessions:
                 continue
+            _emit_progress(
+                progress,
+                (
+                    f"Investigating candidate {finding_index}/{len(findings)} "
+                    f"({finding.category.value}, session {finding.session_id})."
+                ),
+            )
             with tracer.span(
                 "traceport-agent.investigate",
                 metadata={
@@ -255,6 +342,9 @@ def _run_scan(
                 result = active_analyzer.investigate(finding, sessions[finding.session_id])
                 if result is not None:
                     investigated.append(result)
+                    _emit_progress(progress, "Investigation confirmed the candidate.")
+                else:
+                    _emit_progress(progress, "Investigation rejected the candidate.")
         _apply_clusters(
             config=config,
             store=store,
@@ -264,6 +354,7 @@ def _run_scan(
             report=report,
             redactor=redactor,
             tracer=tracer,
+            progress=progress,
         )
         report.completed_at = utc_now()
         store.save_scan(report)
@@ -281,6 +372,7 @@ def _apply_clusters(
     report: ScanReport,
     redactor: Redactor,
     tracer: AgentTracer,
+    progress: ProgressCallback | None,
 ) -> None:
     lifecycle = IssueLifecycle(store)
     existing_keys = {
@@ -298,7 +390,10 @@ def _apply_clusters(
         for trace in session.full_traces
     ]
 
-    for (category_value, cluster_key), candidates in grouped.items():
+    for cluster_index, ((category_value, cluster_key), candidates) in enumerate(
+        grouped.items(),
+        start=1,
+    ):
         distinct = {candidate.session_id for candidate in candidates}
         existing = existing_keys.get((category_value, cluster_key))
         category = IssueCategory(category_value)
@@ -306,7 +401,15 @@ def _apply_clusters(
             category.value,
             existing=existing is not None,
         )
+        _emit_progress(
+            progress,
+            (
+                f"Checking cluster {cluster_index}/{len(grouped)} "
+                f"({category.value}, {len(distinct)}/{required} evidence sessions)."
+            ),
+        )
         if len(distinct) < required:
+            _emit_progress(progress, "Cluster did not meet its evidence threshold.")
             continue
         representative = max(candidates, key=lambda item: item.confidence)
         representative = representative.model_copy(
@@ -326,10 +429,10 @@ def _apply_clusters(
                 "scan_id": report.id,
                 "source_provider": config.trace.provider,
                 "source_project": config.trace.project,
-                "agent_role": "supervisor",
+                "component": "host",
                 "issue_category": category.value,
             },
-            tags=["issue", "supervisor"],
+            tags=["issue", "host"],
         ) as issue_run:
             issue, action = lifecycle.upsert(representative, evidence)
             if issue_run is not None:
@@ -340,7 +443,9 @@ def _apply_clusters(
                     }
                 )
         if issue is None:
+            _emit_progress(progress, "Issue update was suppressed by lifecycle policy.")
             continue
+        _emit_progress(progress, f"Issue {issue.id} was {action}.")
         if action == "created":
             report.issues_created.append(issue.id)
         elif action == "reopened":
@@ -351,6 +456,13 @@ def _apply_clusters(
         evidence_sessions = [sessions[session_id] for session_id in evidence_session_ids]
         evidence_traces = _traces_for_sessions(evidence_sessions)
         matched_controls = _matched_controls(evidence_traces, controls)
+        _emit_progress(
+            progress,
+            (
+                f"Testing recurrence evaluator for {issue.id} with "
+                f"{len(evidence_traces)} evidence and {len(matched_controls)} control traces."
+            ),
+        )
         with tracer.span(
             "traceport-agent.evaluator-test",
             metadata={
@@ -362,7 +474,7 @@ def _apply_clusters(
             },
             tags=["evaluate", "host-workflow"],
         ):
-            _test_recurrence_evaluator(
+            evaluator = _test_recurrence_evaluator(
                 issue=issue,
                 store=store,
                 evaluator_model=config.models.evaluator or config.models.investigator,
@@ -370,6 +482,18 @@ def _apply_clusters(
                 evidence_traces=evidence_traces,
                 controls=matched_controls,
             )
+        if evaluator is not None:
+            _emit_progress(
+                progress,
+                f"Recurrence evaluator {evaluator.id} is {evaluator.status}.",
+            )
+        _emit_progress(
+            progress,
+            (
+                f"Creating regression assertions for {issue.id} from "
+                f"{len(evidence_sessions)} evidence sessions."
+            ),
+        )
         with tracer.span(
             "traceport-agent.regression-assertions",
             metadata={
@@ -381,13 +505,17 @@ def _apply_clusters(
             },
             tags=["regression", "host-workflow"],
         ):
-            _create_regression_assertions(
+            example_count = _create_regression_assertions(
                 issue=issue,
                 store=store,
                 evidence_sessions=evidence_sessions,
                 records=record_by_id,
                 redactor=redactor,
             )
+        _emit_progress(
+            progress,
+            f"Stored {example_count} regression assertion examples for {issue.id}.",
+        )
 
 
 def _test_recurrence_evaluator(
@@ -398,7 +526,7 @@ def _test_recurrence_evaluator(
     policy: EvaluatorPolicyConfig,
     evidence_traces: list[Trace],
     controls: list[Trace],
-) -> None:
+) -> EvaluatorSpec | None:
     """Build and sample-test the issue's host-controlled recurrence evaluator."""
     evaluator = _default_evaluator(issue)
     if evaluator is not None:
@@ -415,6 +543,7 @@ def _test_recurrence_evaluator(
         store.save_evaluator(evaluator)
         issue.evaluator_id = evaluator.id
         store.save_issue(issue)
+    return evaluator
 
 
 def _create_regression_assertions(
@@ -424,7 +553,7 @@ def _create_regression_assertions(
     evidence_sessions: list[Session],
     records: dict[str, CompactSessionRecord],
     redactor: Redactor,
-) -> None:
+) -> int:
     """Create redacted assertion examples independently from evaluator testing."""
     example_ids: list[str] = []
     for session in evidence_sessions:
@@ -434,6 +563,7 @@ def _create_regression_assertions(
         example_ids.append(example.id)
     issue.regression_example_ids = sorted(set(issue.regression_example_ids + example_ids))
     store.save_issue(issue)
+    return len(example_ids)
 
 
 def _default_evaluator(issue: Issue) -> EvaluatorSpec | None:

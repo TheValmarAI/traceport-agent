@@ -5,13 +5,14 @@
 Initial release.
 
 - one-shot CLI and externally scheduled container
+- optional content-free `--verbose` progress for every scan stage
 - Traceport-backed session screening and flagged-session investigation
 - shared Traceport bounded session transcripts for screener and investigator context
 - LLM-span token accounting that ignores copied middleware counters
 - content-bounded investigator telemetry with no model-accessible full expansion
 - investigator-only, redacted and budgeted message chunk reads for flagged sessions
 - beginning-and-end excerpts for every truncated Traceport transcript message
-- restricted Deep Agents supervisor, subagents, backends, permissions, and original skills
+- directly invoked, restricted Deep Agent screener and investigator without an LLM supervisor hop
 - durable Agent Overview approval and schema-versioned file issue board
 - deterministic issue matching, dismissal suppression, and resolved-issue reopening
 - safe structural and LLM-judge evaluator contracts with sample validation
@@ -22,4 +23,5 @@ Initial release.
 - configurable agent description, session evidence thresholds, and evaluator promotion thresholds
 - deliberately small telemetry checks for explicit errors, timeouts, evaluator failures, and
   negative feedback; behavioral anomalies remain semantic
-- mandatory semantic dispositions for every priority signal, with feedback-aware session rescans
+- exact compact semantic assessments for present deterministic signals, with missing, duplicate,
+  and extra assessments rejected and feedback-aware sessions rescanned

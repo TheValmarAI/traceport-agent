@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from argparse import Namespace
 
-from traceport_agent.cli import main
+from traceport_agent.cli import _parser, main
 
 
 def test_init_writes_no_credentials_and_first_run_requests_approval(tmp_path) -> None:
@@ -85,3 +85,10 @@ investigator = "fake:test"
         in output
     )
     assert "agent-key" not in output
+
+
+def test_run_accepts_verbose_progress_flag() -> None:
+    args = _parser().parse_args(["run", "--max-sessions", "10", "--verbose"])
+
+    assert args.max_sessions == 10
+    assert args.verbose is True

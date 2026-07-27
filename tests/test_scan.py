@@ -59,6 +59,38 @@ def test_release_acceptance_loop(config, trace_client, tmp_path) -> None:
     assert "not sent" in first_dispatch.message
 
 
+def test_progress_callback_reports_stages_without_trace_content(
+    config, trace_client, tmp_path
+) -> None:
+    store = StateStore(tmp_path / "state", config.state_identity)
+    run_scan(config, store, client=trace_client, analyzer=FixtureAnalyzer())
+    store.approve_overview()
+    messages: list[str] = []
+
+    report = run_scan(
+        config,
+        store,
+        client=trace_client,
+        analyzer=FixtureAnalyzer(),
+        progress=messages.append,
+    )
+
+    output = "\n".join(messages)
+    assert report.status == "completed"
+    assert "Starting scan for memory/demo." in output
+    assert "Fetching up to 500 sessions" in output
+    assert "Fetched 5 sessions: 5 new or changed, 0 unchanged." in output
+    assert "Screening 5 sessions in 1 batch" in output
+    assert "Screening batch 1/1 (5 sessions)." in output
+    assert "Investigating candidate 1/2" in output
+    assert "Testing recurrence evaluator" in output
+    assert "Creating regression assertions" in output
+    assert "Scan finished with status completed" in output
+    assert "Find order 42" not in output
+    assert "Order service failed" not in output
+    assert "Synthetic lifecycle-test diagnosis" not in output
+
+
 def test_evaluator_thresholds_do_not_block_regression_assertions(
     config, trace_client, tmp_path
 ) -> None:

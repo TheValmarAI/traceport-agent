@@ -74,6 +74,11 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--since", type=_datetime)
     run.add_argument("--until", type=_datetime)
     run.add_argument("--max-sessions", type=int)
+    run.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Print safe pipeline progress without message or credential content.",
+    )
     run.set_defaults(handler=_run)
 
     issues = commands.add_parser("issues", help="Inspect and manage the issue board.")
@@ -206,6 +211,7 @@ def _overview_approve(args: argparse.Namespace) -> int:
 
 def _run(args: argparse.Namespace) -> int:
     config, store = _context(args)
+    progress = _print_progress if args.verbose else None
     if not store.overview_path.exists() or not store.overview_is_approved():
         report = run_scan(
             config,
@@ -213,8 +219,11 @@ def _run(args: argparse.Namespace) -> int:
             since=args.since,
             until=args.until,
             max_sessions=args.max_sessions,
+            progress=progress,
         )
     else:
+        if progress is not None:
+            progress("Preparing the optional read-only repository context.")
         with read_only_checkout(config.repository.url, config.repository.ref) as repository_path:
             report = run_scan(
                 config,
@@ -223,11 +232,17 @@ def _run(args: argparse.Namespace) -> int:
                 since=args.since,
                 until=args.until,
                 max_sessions=args.max_sessions,
+                progress=progress,
             )
     print(report.model_dump_json(indent=2))
     if report.status == "approval_required":
         print("Review the generated Agent Overview, then run `traceport-agent overview approve`.")
     return 0
+
+
+def _print_progress(message: str) -> None:
+    """Print one immediately visible, content-free progress line."""
+    print(f"[traceport-agent] {message}", flush=True)
 
 
 def _issues_list(args: argparse.Namespace) -> int:

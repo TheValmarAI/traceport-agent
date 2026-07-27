@@ -58,9 +58,11 @@ Every candidate and durable issue uses one category from this stable taxonomy:
 
 | Name | Tools available | Output type | Description |
 | --- | --- | --- | --- |
-| Traceport Agent supervisor | `list_issues`, `upsert_issue`, `update_agent_overview`, `log_handoff`, subagent delegation | `CandidateFindingBatch` for analysis; typed tool results for durable actions | Coordinates the workflow, delegates specialized reasoning, and keeps canonical state changes behind validated host tools. |
-| Session screener | `list_scan_records`, `get_session_transcript` | `CandidateFindingBatch` with zero or more findings plus required `SignalReview` dispositions | Screens bounded batches of sessions for objective telemetry signals and semantic behavioral failures. It cannot read repository files, hydrate investigator context, or expand messages. |
+| Session screener | `list_scan_records`, `get_session_transcript` | `CandidateFindingBatch` with findings plus exact `SignalAssessment` records for supplied deterministic signals | Screens bounded batches for semantic failures. It cannot read repository files, hydrate investigator context, expand messages, or assess signal families that were not supplied. |
 | Issue investigator | `get_session_context`, `get_message_chunk`, `list_issues` | `CandidateFindingBatch` containing zero or one revised finding for the flagged session | Verifies or refutes a screening candidate using larger bounded context, targeted redacted message chunks, existing issues, and an optional read-only repository. |
+
+The Python host orchestrates these two agents directly. There is no supervisor LLM that delegates
+or reformats their responses.
 
 Evaluator testing and regression assertion creation are separate host-controlled pipeline steps, not
 AI agents. This keeps artifact generation predictable and prevents a model from inventing
@@ -204,10 +206,10 @@ traceport-agent init \
 traceport-agent doctor
 traceport sessions list --provider langsmith --project my-agent --since 7d --limit 5
 traceport sessions show SESSION_ID --provider langsmith --project my-agent
-traceport-agent run
+traceport-agent run --verbose
 traceport-agent overview show
 traceport-agent overview approve
-traceport-agent run
+traceport-agent run --verbose
 traceport-agent issues list
 ```
 
@@ -231,13 +233,23 @@ traceport-agent init --provider ... --project ... --repo ... --model ...
 traceport-agent doctor
 traceport-agent overview show
 traceport-agent overview approve
-traceport-agent run [--since ...] [--until ...] [--max-sessions ...]
+traceport-agent run [--since ...] [--until ...] [--max-sessions ...] [--verbose]
 traceport-agent issues list|show|close|dismiss|reopen|prioritize|send
 traceport-agent evals list|show|test
 ```
 
 `issues send` invokes `LogDispatcher`. Its result is `logged` or `already_logged`; it makes no
 network call and never reports that the handoff was sent.
+
+Use `--verbose` to print safe, immediately flushed progress while a scan is running:
+
+```bash
+traceport-agent run --max-sessions 10 --verbose
+```
+
+It reports fetch counts, new or unchanged sessions, batch progress, candidate investigations,
+issue actions, evaluator testing, regression assertion creation, and the final summary. It never
+prints transcript content, model prompts, diagnoses, credentials, or repository contents.
 
 Trace and session inspection belongs to the base Traceport CLI and requires no investigator model
 call. Every truncated message preserves both its beginning and end by default:
@@ -271,17 +283,18 @@ session fingerprints derived from underlying traces and feedback. Unchanged sess
 sessions that gain traces, change terminal state, or receive new negative feedback are rescanned.
 It processes at most 500 sessions, uses batches of 20, and allows four concurrent batches.
 
-Deep Agents returns a required `CandidateFindingBatch` structured response. Invalid field names,
-categories, or value types are returned to the model for correction before host-side Pydantic
-validation.
+Each direct Deep Agent returns a required `CandidateFindingBatch` structured response. Invalid
+field names, categories, or value types are returned to that agent for correction before host-side
+Pydantic validation.
 
 ### Signal coverage
 
 Traceport Agent keeps deterministic checks intentionally small. They only surface explicit
 telemetry facts; they do not infer behavioral failures. A fact raises priority but does not
-automatically become an issue. The screener must return an explicit
-`candidate` or `benign` disposition for every priority signal family in each session, and a
-candidate is then investigated using the larger bounded session transcript.
+automatically become an issue. The host passes the screener the exact session/signal pairs that
+exist. The screener must return exactly one compact `SignalAssessment` per pair: `handled` or
+`supports_finding`. Missing, duplicate, and extra assessments are rejected. Sessions with no
+deterministic signals return no assessments, while normal semantic screening still runs.
 
 | Signal | Objective telemetry fact | Semantic decision |
 | --- | --- | --- |
@@ -294,13 +307,13 @@ Everything else is semantic. The screener reads the bounded conversation and com
 Agent Overview, configured description, and observed tools. This covers unsupported requests,
 refusals, looping, context problems, unusual latency or step counts, and other surprising behavior
 without brittle keyword rules. It can classify the result as `feature_gap`,
-`missing_capability_awareness`, `task_evasion`, another issue category, or benign.
+`missing_capability_awareness`, `task_evasion`, another issue category, or no finding.
 
 External dependency errors are not treated as agent failures when the agent handles them correctly.
 Provider feedback is read directly by the Agent integration and does not require changing
 Traceport's public trace models. Feedback comments are redacted and bounded before model access.
-Scan reports include the number of priority cues and the screener's candidate/benign disposition
-counts.
+Scan reports include the number of priority cues and the screener's handled/supports-finding
+assessment counts.
 
 The evidence thresholds and target-agent context are configurable:
 
@@ -327,21 +340,20 @@ negative_feedback_max_score = 0.0
 evaluator_failure_max_score = 0.0
 ```
 
-The optional description is included in the supervisor, screener, and investigator context, and in
-the initial Agent Overview. Do not put credentials in it. Defaults preserve the two-session
-ordinary recurrence rule and the one-session safety exception. Resolved issues reopen on matching
-evidence; dismissed issues remain suppressed until a human reopens them.
+The optional description is included in the screener and investigator context, and in the initial
+Agent Overview. Do not put credentials in it. Defaults preserve the two-session ordinary recurrence
+rule and the one-session safety exception. Resolved issues reopen on matching evidence; dismissed
+issues remain suppressed until a human reopens them.
 
 ## Deep Agent access
 
-The supervisor uses a `CompositeBackend` with ephemeral scratch state and virtual filesystem
-routes:
+The directly invoked agents use a `CompositeBackend` with ephemeral scratch state and only the
+read-only routes they need:
 
 | Route | Access |
 | --- | --- |
-| `/memories/` | persistent, read-only to the model |
-| `/artifacts/` | persistent, read-only to the model |
-| `/skills/` | bundled and user-controlled skills, read-only |
+| `/skills/` | bundled skills, read-only |
+| `/user-skills/` | optional user-controlled skills, read-only |
 | `/repo/` | temporary shallow checkout, investigator read-only |
 
 No shell backend is installed. The host creates a credential-free HTTPS GitHub checkout, removes
@@ -359,8 +371,8 @@ Investigator messages are bounded to 4,000
 characters each and 30,000 characters total by default; span metadata remains content-free. The
 investigator can selectively read redacted chunks from omitted sections. Each chunk is capped at
 the per-message limit, and all chunk reads for a session share the investigator total-character
-budget. There is no unrestricted full-content tool. Canonical issue, evaluator, memory, and
-handoff writes remain host-controlled.
+budget. There is no unrestricted full-content tool. Canonical issue, evaluator, memory, and handoff
+writes remain host-controlled and are not tools on either analysis agent.
 
 The bundled original skills are:
 

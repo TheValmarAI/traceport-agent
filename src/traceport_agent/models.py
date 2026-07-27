@@ -221,8 +221,8 @@ class CandidateFinding(BaseModel):
     source_locations: list[str] = Field(default_factory=list)
 
 
-class SignalReview(BaseModel):
-    """Screener disposition for one high-priority telemetry signal family."""
+class SignalAssessment(BaseModel):
+    """LLM assessment of one deterministic telemetry signal family."""
 
     session_id: str
     signal: str = Field(
@@ -231,8 +231,7 @@ class SignalReview(BaseModel):
             "negative_user_feedback, or negative_feedback."
         )
     )
-    disposition: Literal["candidate", "benign"]
-    reason: str = Field(min_length=1, max_length=1_000)
+    outcome: Literal["handled", "supports_finding"]
 
 
 class CandidateFindingBatch(BaseModel):
@@ -245,11 +244,11 @@ class CandidateFindingBatch(BaseModel):
             "is supported by the available evidence."
         ),
     )
-    signal_reviews: list[SignalReview] = Field(
+    signal_assessments: list[SignalAssessment] = Field(
         default_factory=list,
         description=(
-            "A disposition for every high-priority signal family supplied during screening. "
-            "Use candidate when a finding covers it, or benign with a grounded reason."
+            "One compact LLM assessment for each deterministic high-priority signal family "
+            "explicitly supplied during screening. Never assess absent signal families."
         ),
     )
 

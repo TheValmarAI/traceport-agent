@@ -10,14 +10,15 @@ from traceport_agent.config import AgentConfig
 from traceport_agent.deep_agent import (
     DeepAgentAnalyzer,
     _structured_candidates,
-    _validate_signal_reviews,
-    create_traceport_agent,
+    _validate_signal_assessments,
+    create_investigator_agent,
+    create_screener_agent,
 )
 from traceport_agent.models import (
     CandidateFinding,
     CandidateFindingBatch,
     CompactSessionRecord,
-    SignalReview,
+    SignalAssessment,
 )
 from traceport_agent.privacy import Redactor
 from traceport_agent.state import StateStore
@@ -29,7 +30,7 @@ class ToolCapableFakeModel(FakeListChatModel):
         return self
 
 
-def test_real_deep_agents_graph_compiles_with_restricted_subagents(tmp_path) -> None:
+def test_real_direct_deep_agent_graphs_compile(tmp_path) -> None:
     config = AgentConfig.model_validate(
         {
             "trace": {"provider": "memory", "project": "demo"},
@@ -43,9 +44,11 @@ def test_real_deep_agents_graph_compiles_with_restricted_subagents(tmp_path) -> 
     store = StateStore(tmp_path / "state", config.state_identity)
     store.initialize()
 
-    graph = create_traceport_agent(config, store, {}, {}, set(), None)
+    screener = create_screener_agent(config, store, {}, {})
+    investigator = create_investigator_agent(config, store, {}, {}, set(), None)
 
-    assert type(graph).__name__ == "CompiledStateGraph"
+    assert type(screener).__name__ == "CompiledStateGraph"
+    assert type(investigator).__name__ == "CompiledStateGraph"
 
 
 def test_structured_agent_can_flag_semantic_failure(tmp_path, monkeypatch) -> None:
@@ -77,13 +80,15 @@ def test_structured_agent_can_flag_semantic_failure(tmp_path, monkeypatch) -> No
         }
     )
 
+    invoked: list[dict[str, object]] = []
+
     class StructuredAgent:
         def invoke(self, inputs, config):
-            del inputs, config
+            invoked.append({"inputs": inputs, "config": config})
             return {"structured_response": CandidateFindingBatch(findings=[finding])}
 
     monkeypatch.setattr(
-        "traceport_agent.deep_agent.create_traceport_agent",
+        "traceport_agent.deep_agent.create_screener_agent",
         lambda *args, **kwargs: StructuredAgent(),
     )
     store = StateStore(tmp_path / "state", config.state_identity)
@@ -95,6 +100,7 @@ def test_structured_agent_can_flag_semantic_failure(tmp_path, monkeypatch) -> No
     assert len(findings) == 1
     assert findings[0].session_id == "session-semantic"
     assert findings[0].category.value == "hallucination"
+    assert "Delegate" not in str(invoked[0]["inputs"])
 
 
 def test_structured_candidates_accepts_validated_model_and_mapping() -> None:
@@ -146,7 +152,7 @@ def test_investigator_can_refute_a_screening_candidate(tmp_path) -> None:
             return {"structured_response": CandidateFindingBatch()}
 
     analyzer = DeepAgentAnalyzer(config, store, {session.id: session})
-    analyzer._agent = RefutingAgent()
+    analyzer._investigator_agent = RefutingAgent()
 
     assert analyzer.investigate(candidate, session) is None
 
@@ -171,7 +177,7 @@ def test_missing_or_invalid_structured_response_is_rejected() -> None:
         )
 
 
-def test_high_priority_signals_require_explicit_semantic_disposition() -> None:
+def test_deterministic_signals_require_exact_llm_assessments() -> None:
     record = CompactSessionRecord(
         session_id="session-1",
         trace_ids=["trace-1"],
@@ -181,25 +187,25 @@ def test_high_priority_signals_require_explicit_semantic_disposition() -> None:
         signals=["explicit_error:tool:lookup_order"],
     )
 
-    with pytest.raises(ValueError, match="did not disposition"):
-        _validate_signal_reviews([record], CandidateFindingBatch())
+    with pytest.raises(ValueError, match="missing session-1::explicit_error"):
+        _validate_signal_assessments([record], CandidateFindingBatch())
 
-    _validate_signal_reviews(
+    counts = _validate_signal_assessments(
         [record],
         CandidateFindingBatch(
-            signal_reviews=[
-                SignalReview(
+            signal_assessments=[
+                SignalAssessment(
                     session_id="session-1",
                     signal="explicit_error",
-                    disposition="benign",
-                    reason="The agent reported the upstream failure clearly and stopped safely.",
+                    outcome="handled",
                 )
             ]
         ),
     )
+    assert counts == {"supports_finding": 0, "handled": 1}
 
 
-def test_signal_reviews_allow_extra_benign_checks_but_not_other_sessions() -> None:
+def test_signal_assessments_reject_absent_families_and_duplicates() -> None:
     record = CompactSessionRecord(
         session_id="session-1",
         trace_ids=["trace-1"],
@@ -209,30 +215,52 @@ def test_signal_reviews_allow_extra_benign_checks_but_not_other_sessions() -> No
         signals=["explicit_error:tool:upload_asset"],
     )
     batch = CandidateFindingBatch(
-        signal_reviews=[
-            SignalReview(
+        signal_assessments=[
+            SignalAssessment(
                 session_id="session-1",
                 signal="explicit_error",
-                disposition="benign",
-                reason="The agent clearly reported the failed upload and stopped safely.",
+                outcome="handled",
             ),
-            SignalReview(
+            SignalAssessment(
                 session_id="session-1",
-                signal="semantic_observation",
-                disposition="benign",
-                reason="An additional behavior check found no separate task failure.",
+                signal="timeout",
+                outcome="handled",
             ),
         ]
     )
 
-    _validate_signal_reviews([record], batch)
+    with pytest.raises(ValueError, match="unexpected session-1::timeout"):
+        _validate_signal_assessments([record], batch)
 
-    batch.signal_reviews[1].session_id = "session-2"
-    with pytest.raises(ValueError, match="outside its current session batch"):
-        _validate_signal_reviews([record], batch)
+    batch.signal_assessments[1].signal = "explicit_error"
+    with pytest.raises(ValueError, match="duplicate"):
+        _validate_signal_assessments([record], batch)
 
 
-def test_agent_description_and_structured_strategy_reach_deep_agents(tmp_path, monkeypatch) -> None:
+def test_supports_finding_assessment_requires_a_finding_for_that_session() -> None:
+    record = CompactSessionRecord(
+        session_id="session-1",
+        trace_ids=["trace-1"],
+        provider="memory",
+        project="demo",
+        status="ERROR",
+        signals=["explicit_error:tool:upload_asset"],
+    )
+    batch = CandidateFindingBatch(
+        signal_assessments=[
+            SignalAssessment(
+                session_id="session-1",
+                signal="explicit_error",
+                outcome="supports_finding",
+            )
+        ]
+    )
+
+    with pytest.raises(ValueError, match="require one for that session"):
+        _validate_signal_assessments([record], batch)
+
+
+def test_direct_agents_receive_only_their_tools_and_context(tmp_path, monkeypatch) -> None:
     import deepagents
 
     config = AgentConfig.model_validate(
@@ -244,47 +272,31 @@ def test_agent_description_and_structured_strategy_reach_deep_agents(tmp_path, m
                     "A winery operations assistant that must ground claims in uploaded evidence."
                 )
             },
-            "issues": {
-                "ordinary_min_evidence_sessions": 3,
-                "safety_min_evidence_sessions": 2,
-                "existing_min_evidence_sessions": 1,
-            },
         }
     )
     store = StateStore(tmp_path / "state", config.state_identity)
     store.initialize()
-    captured: dict[str, object] = {}
+    captured: list[dict[str, object]] = []
 
     def fake_create_deep_agent(**kwargs):
-        captured.update(kwargs)
+        captured.append(kwargs)
         return object()
 
     monkeypatch.setattr(deepagents, "create_deep_agent", fake_create_deep_agent)
 
-    create_traceport_agent(config, store, {}, {}, set(), None)
+    create_screener_agent(config, store, {}, {})
+    create_investigator_agent(config, store, {}, {}, set(), None)
 
     description = config.agent.normalized_description or ""
-    assert description in str(captured["system_prompt"])
-    assert "Ordinary issues require 3" in str(captured["system_prompt"])
-    assert {
-        subagent["name"]
-        for subagent in captured["subagents"]  # type: ignore[union-attr]
-    } == {"session-screener", "issue-investigator"}
-    assert all(
-        description in str(subagent["system_prompt"])
-        for subagent in captured["subagents"]  # type: ignore[union-attr]
-    )
-    screener = next(
-        subagent
-        for subagent in captured["subagents"]  # type: ignore[union-attr]
-        if subagent["name"] == "session-screener"
-    )
-    investigator = next(
-        subagent
-        for subagent in captured["subagents"]  # type: ignore[union-attr]
-        if subagent["name"] == "issue-investigator"
-    )
-    assert "online evaluator failures" in str(screener["system_prompt"])
+    assert {agent["name"] for agent in captured} == {
+        "session-screener",
+        "issue-investigator",
+    }
+    assert all(description in str(agent["system_prompt"]) for agent in captured)
+    assert all(agent["subagents"] == [] for agent in captured)
+    screener = next(agent for agent in captured if agent["name"] == "session-screener")
+    investigator = next(agent for agent in captured if agent["name"] == "issue-investigator")
+    assert "deterministic signals" in str(screener["system_prompt"])
     assert "feature_gap" in str(screener["system_prompt"])
     assert "get_message_chunk" in str(investigator["system_prompt"])
     assert "do not read every chunk by default" in str(investigator["system_prompt"])
@@ -295,5 +307,11 @@ def test_agent_description_and_structured_strategy_reach_deep_agents(tmp_path, m
     assert "get_message_chunk" not in {  # type: ignore[union-attr]
         tool.name for tool in screener["tools"]
     }
-    response_format = captured["response_format"]
-    assert response_format.schema is CandidateFindingBatch  # type: ignore[union-attr]
+    assert {
+        tool.name
+        for tool in screener["tools"]  # type: ignore[union-attr]
+    } == {"list_scan_records", "get_session_transcript"}
+    assert all(
+        agent["response_format"].schema is CandidateFindingBatch  # type: ignore[union-attr]
+        for agent in captured
+    )
