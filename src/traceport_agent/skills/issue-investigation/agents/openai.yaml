@@ -1,0 +1,4 @@
+interface:
+  display_name: "Issue Investigation"
+  short_description: "Diagnose flagged traces against evidence"
+  default_prompt: "Use $issue-investigation to diagnose this explicitly flagged trace."

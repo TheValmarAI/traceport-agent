@@ -1,0 +1,4 @@
+interface:
+  display_name: "Coding Agent Handoff"
+  short_description: "Prepare a bounded auditable code handoff"
+  default_prompt: "Use $coding-agent-handoff to prepare a logged handoff for this issue revision."

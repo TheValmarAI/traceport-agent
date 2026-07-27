@@ -1,0 +1,4 @@
+interface:
+  display_name: "Issue Lifecycle"
+  short_description: "Maintain recurring Traceport agent issues"
+  default_prompt: "Use $issue-lifecycle to apply a finding to the durable issue board."

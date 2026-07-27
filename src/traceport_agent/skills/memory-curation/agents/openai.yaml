@@ -1,0 +1,4 @@
+interface:
+  display_name: "Memory Curation"
+  short_description: "Curate durable agent overview memory"
+  default_prompt: "Use $memory-curation to propose an evidence-backed overview update."
