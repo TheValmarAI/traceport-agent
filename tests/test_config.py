@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from traceport_agent.config import AgentConfig, load_config, render_initial_config
+from traceport_agent.core.config import AgentConfig, load_config, render_initial_config
 
 
 def test_existing_configs_keep_default_agent_and_issue_policy() -> None:

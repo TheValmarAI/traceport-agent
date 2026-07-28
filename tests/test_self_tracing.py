@@ -8,12 +8,12 @@ from typing import Any
 import pytest
 from conftest import FixtureAnalyzer
 
-from traceport_agent.self_tracing import (
+from traceport_agent.core.self_tracing import (
     AgentTracer,
     SelfTracingSettings,
     load_self_tracing_settings,
 )
-from traceport_agent.state import StateStore
+from traceport_agent.core.state import StateStore
 
 
 class FakeClient:
@@ -53,7 +53,7 @@ def test_dedicated_client_uses_only_prefixed_agent_values(config, monkeypatch) -
         captured.update(kwargs)
         return fake_client
 
-    monkeypatch.setattr("traceport_agent.self_tracing.Client", client_factory)
+    monkeypatch.setattr("traceport_agent.core.self_tracing.Client", client_factory)
     tracer = AgentTracer.from_environment(
         config,
         environ={
@@ -88,7 +88,7 @@ def test_ordinary_langsmith_environment_never_enables_self_tracing(config, monke
         yield
 
     monkeypatch.setattr(
-        "traceport_agent.self_tracing.tracing_context",
+        "traceport_agent.core.self_tracing.tracing_context",
         fake_tracing_context,
     )
     tracer = AgentTracer.from_environment(
@@ -198,10 +198,10 @@ def test_scan_traces_nested_operations_and_preserves_parent_in_workers(
             current_span.reset(token)
 
     monkeypatch.setattr(
-        "traceport_agent.self_tracing.tracing_context",
+        "traceport_agent.core.self_tracing.tracing_context",
         fake_tracing_context,
     )
-    monkeypatch.setattr("traceport_agent.self_tracing.trace", fake_trace)
+    monkeypatch.setattr("traceport_agent.core.self_tracing.trace", fake_trace)
 
     store = StateStore(tmp_path / "state", config.state_identity)
     store.initialize()
@@ -209,7 +209,7 @@ def test_scan_traces_nested_operations_and_preserves_parent_in_workers(
     store.approve_overview()
     tracer = AgentTracer(_settings(), client=client)  # type: ignore[arg-type]
 
-    from traceport_agent.scan import run_scan
+    from traceport_agent.loop.run import run_scan
 
     report = run_scan(
         config,
@@ -262,10 +262,10 @@ def test_self_tracing_credentials_are_not_persisted(
         yield FakeRun()
 
     monkeypatch.setattr(
-        "traceport_agent.self_tracing.tracing_context",
+        "traceport_agent.core.self_tracing.tracing_context",
         fake_tracing_context,
     )
-    monkeypatch.setattr("traceport_agent.self_tracing.trace", fake_trace)
+    monkeypatch.setattr("traceport_agent.core.self_tracing.trace", fake_trace)
 
     store = StateStore(tmp_path / "state", config.state_identity)
     store.initialize()
@@ -273,7 +273,7 @@ def test_self_tracing_credentials_are_not_persisted(
     store.approve_overview()
     tracer = AgentTracer(_settings(api_key=secret), client=FakeClient())  # type: ignore[arg-type]
 
-    from traceport_agent.scan import run_scan
+    from traceport_agent.loop.run import run_scan
 
     run_scan(
         config,

@@ -12,7 +12,7 @@ from typing import Any
 
 from traceport import Session
 
-from traceport_agent.privacy import Redactor
+from traceport_agent.core.privacy import Redactor
 
 _SENSITIVE_KEY_PARTS = (
     "api_key",

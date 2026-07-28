@@ -5,9 +5,9 @@ from __future__ import annotations
 import hashlib
 from typing import Protocol
 
-from traceport_agent.config import AgentConfig
-from traceport_agent.models import CodingAgentHandoff, DispatchResult, Issue
-from traceport_agent.state import StateStore
+from traceport_agent.core.config import AgentConfig
+from traceport_agent.core.models import CodingAgentHandoff, DispatchResult, Issue
+from traceport_agent.core.state import StateStore
 
 
 class CodingAgentDispatcher(Protocol):

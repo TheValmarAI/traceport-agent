@@ -5,23 +5,23 @@ from conftest import make_trace
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from traceport.adapters.memory import MemoryAdapter
 
-from traceport_agent.analyzer import compact_session
-from traceport_agent.config import AgentConfig
-from traceport_agent.deep_agent import (
+from traceport_agent.agents.coordinator import (
     DeepAgentAnalyzer,
     _structured_candidates,
     _validate_signal_assessments,
-    create_investigator_agent,
-    create_screener_agent,
 )
-from traceport_agent.models import (
+from traceport_agent.agents.investigator import create_investigator_agent
+from traceport_agent.agents.screener import create_screener_agent
+from traceport_agent.core.config import AgentConfig
+from traceport_agent.core.models import (
     CandidateFinding,
     CandidateFindingBatch,
     CompactSessionRecord,
     SignalAssessment,
 )
-from traceport_agent.privacy import Redactor
-from traceport_agent.state import StateStore
+from traceport_agent.core.privacy import Redactor
+from traceport_agent.core.state import StateStore
+from traceport_agent.traceport_integration.compaction import compact_session
 
 
 class ToolCapableFakeModel(FakeListChatModel):
@@ -88,7 +88,7 @@ def test_structured_agent_can_flag_semantic_failure(tmp_path, monkeypatch) -> No
             return {"structured_response": CandidateFindingBatch(findings=[finding])}
 
     monkeypatch.setattr(
-        "traceport_agent.deep_agent.create_screener_agent",
+        "traceport_agent.agents.coordinator.create_screener_agent",
         lambda *args, **kwargs: StructuredAgent(),
     )
     store = StateStore(tmp_path / "state", config.state_identity)

@@ -1,4 +1,4 @@
-"""The Session Screener: semantic screening across each bounded session batch."""
+"""The Session Screener: agentic screening across each bounded session batch."""
 
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ def create_screener_agent(
             "signals as objective telemetry facts, not automatic issues. Return exactly one "
             "signal_assessment for each explicitly required session/signal pair and no others. "
             "Use handled when the agent handled the signal correctly, or supports_finding when a "
-            "finding for that session explains an agent failure. Use semantic reasoning, not "
+            "finding for that session explains an agent failure. Use agentic reasoning, not "
             "string heuristics, for all behavioral failures. Classify legitimate missing "
             "functionality as feature_gap, overlooked available functionality as "
             "missing_capability_awareness, and unjustified refusal as task_evasion. Pay special "

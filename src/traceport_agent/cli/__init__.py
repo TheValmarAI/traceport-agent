@@ -9,9 +9,10 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from traceport_agent import __version__
+from traceport_agent.cli import init as init_cmd
+from traceport_agent.cli import run as run_cmd
 from traceport_agent.cli._shared import parse_datetime
 from traceport_agent.cli.evals import evals_list, evals_show, evals_test
-from traceport_agent.cli.init import doctor, init, overview_approve, overview_show
 from traceport_agent.cli.issues import (
     issue_prioritize,
     issue_send,
@@ -19,7 +20,6 @@ from traceport_agent.cli.issues import (
     issues_list,
     issues_show,
 )
-from traceport_agent.cli.run import run
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -38,6 +38,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _parser() -> argparse.ArgumentParser:
+    """Build the `traceport-agent` argument parser and wire each subcommand to its handler."""
     parser = argparse.ArgumentParser(
         prog="traceport-agent",
         description="Find and diagnose recurring agent failures from Traceport telemetry.",
@@ -51,19 +52,19 @@ def _parser() -> argparse.ArgumentParser:
     init_parser.add_argument("--project", required=True)
     init_parser.add_argument("--repo")
     init_parser.add_argument("--model", required=True, help="Required provider:model identifier.")
-    init_parser.set_defaults(handler=init)
+    init_parser.set_defaults(handler=init_cmd.init)
 
     doctor_parser = commands.add_parser(
         "doctor", help="Validate provider, model, repository, and state."
     )
-    doctor_parser.set_defaults(handler=doctor)
+    doctor_parser.set_defaults(handler=init_cmd.doctor)
 
     overview = commands.add_parser("overview", help="Manage durable Agent Overview memory.")
     overview_commands = overview.add_subparsers(dest="overview_command", required=True)
     overview_show_parser = overview_commands.add_parser("show")
-    overview_show_parser.set_defaults(handler=overview_show)
+    overview_show_parser.set_defaults(handler=init_cmd.overview_show)
     overview_approve_parser = overview_commands.add_parser("approve")
-    overview_approve_parser.set_defaults(handler=overview_approve)
+    overview_approve_parser.set_defaults(handler=init_cmd.overview_approve)
 
     run_parser = commands.add_parser("run", help="Run one bounded improvement scan.")
     run_parser.add_argument("--since", type=parse_datetime)
@@ -74,7 +75,7 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Print safe pipeline progress without message or credential content.",
     )
-    run_parser.set_defaults(handler=run)
+    run_parser.set_defaults(handler=run_cmd.run)
 
     issues = commands.add_parser("issues", help="Inspect and manage the issue board.")
     issue_commands = issues.add_subparsers(dest="issue_command", required=True)

@@ -13,8 +13,8 @@ from traceport import Session, TraceClient
 
 from traceport_agent.core.config import AgentConfig
 from traceport_agent.core.models import CompactSessionRecord, Cursor, utc_now
-from traceport_agent.core.self_tracing import AgentTracer
 from traceport_agent.core.privacy import Redactor
+from traceport_agent.core.self_tracing import AgentTracer
 from traceport_agent.traceport_integration.compaction import compact_session
 from traceport_agent.traceport_integration.signals import (
     SIGNAL_FINGERPRINT_VERSION,
@@ -132,6 +132,7 @@ def session_fingerprint(
     session: Session,
     feedback_signals: list[str] | None = None,
 ) -> str:
+    """Hash a session's trace/span/feedback shape so re-fetches can detect real changes."""
     coordinates = {
         "signal_fingerprint_version": SIGNAL_FINGERPRINT_VERSION,
         "traces": [
@@ -162,10 +163,12 @@ def advanced_cursor(
     refs: list[Any],
     observed_fingerprints: dict[str, str],
 ) -> Cursor:
+    """Advance the watermark to the latest observed session and merge in new fingerprints."""
     observed = [
         ref.end_time or ref.start_time
         for ref in refs
-        if getattr(ref, "end_time", None) is not None or getattr(ref, "start_time", None) is not None
+        if getattr(ref, "end_time", None) is not None
+        or getattr(ref, "start_time", None) is not None
     ]
     watermark = max(observed) if observed else cursor.watermark
     fingerprints = {**cursor.session_fingerprints, **observed_fingerprints}
@@ -176,6 +179,7 @@ def advanced_cursor(
 
 
 def next_since(config: AgentConfig, cursor: Cursor) -> datetime:
+    """Return the scan window start: the watermark minus overlap, or the bootstrap window."""
     if cursor.watermark is None:
         return utc_now() - timedelta(days=config.trace.bootstrap_days)
     return cursor.watermark - timedelta(minutes=config.trace.overlap_minutes)

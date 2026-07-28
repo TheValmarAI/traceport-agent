@@ -4,9 +4,9 @@ from conftest import FixtureAnalyzer, make_trace
 from traceport.adapters.memory import MemoryAdapter
 from traceport.client import TraceClient
 
-from traceport_agent.dispatch import LogDispatcher, build_handoff
-from traceport_agent.scan import run_scan
-from traceport_agent.state import StateStore
+from traceport_agent.core.state import StateStore
+from traceport_agent.issues.dispatch import LogDispatcher, build_handoff
+from traceport_agent.loop.run import run_scan
 
 
 class _MutableFeedbackClient:

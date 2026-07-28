@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 from langsmith import Client
 from langsmith.run_helpers import trace, tracing_context
 
-from traceport_agent.config import AgentConfig
+from traceport_agent.core.config import AgentConfig
 
 _DEFAULT_LANGSMITH_ENDPOINT = "https://api.smith.langchain.com"
 _ENV_KEYS = (

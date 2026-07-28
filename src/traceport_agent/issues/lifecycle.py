@@ -5,8 +5,8 @@ from __future__ import annotations
 import hashlib
 from typing import Literal
 
-from traceport_agent.models import CandidateFinding, Issue, SessionEvidence, utc_now
-from traceport_agent.state import StateStore
+from traceport_agent.core.models import CandidateFinding, Issue, SessionEvidence, utc_now
+from traceport_agent.core.state import StateStore
 
 
 class IssueLifecycle:

@@ -7,8 +7,8 @@ import json
 from traceport import Session
 from traceport.inspection import build_transcript_view
 
-from traceport_agent.core.privacy import Redactor
 from traceport_agent.core.models import CompactSessionRecord
+from traceport_agent.core.privacy import Redactor
 from traceport_agent.traceport_integration.inspection import bounded_session_context
 
 

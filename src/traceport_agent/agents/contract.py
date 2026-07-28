@@ -23,7 +23,7 @@ class Analyzer(Protocol):
 
 
 class SignalAnalyzer:
-    """Base analyzer that leaves objective telemetry facts for semantic interpretation."""
+    """Base analyzer that leaves objective telemetry facts for agentic interpretation."""
 
     def screen_batch(self, records: Sequence[CompactSessionRecord]) -> list[CandidateFinding]:
         del records

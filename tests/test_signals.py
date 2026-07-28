@@ -7,10 +7,10 @@ from traceport import Span, SpanKind, Status
 from traceport.adapters.memory import MemoryAdapter
 from traceport.client import TraceClient
 
-from traceport_agent.analyzer import deterministic_signals
-from traceport_agent.config import SignalPolicyConfig
-from traceport_agent.privacy import Redactor
-from traceport_agent.signals import read_provider_feedback_signals
+from traceport_agent.core.config import SignalPolicyConfig
+from traceport_agent.core.privacy import Redactor
+from traceport_agent.traceport_integration.compaction import deterministic_signals
+from traceport_agent.traceport_integration.signals import read_provider_feedback_signals
 
 
 def test_deterministic_signals_only_surface_objective_failures_and_feedback() -> None:

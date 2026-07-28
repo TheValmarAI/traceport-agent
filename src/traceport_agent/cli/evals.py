@@ -13,6 +13,7 @@ from traceport_agent.evaluation.judge import LangChainJudge, test_evaluator
 
 
 def evals_list(args: argparse.Namespace) -> int:
+    """Print one summary line per stored recurrence evaluator."""
     _, store = context(args)
     evaluators = store.list_evaluators()
     if not evaluators:
@@ -23,12 +24,14 @@ def evals_list(args: argparse.Namespace) -> int:
 
 
 def evals_show(args: argparse.Namespace) -> int:
+    """Print one evaluator's full record as JSON."""
     _, store = context(args)
     print(store.get_evaluator(args.evaluator_id).model_dump_json(indent=2))
     return 0
 
 
 def evals_test(args: argparse.Namespace) -> int:
+    """Fetch fresh evidence and control traces, then re-test a stored evaluator against them."""
     config, store = context(args)
     evaluator = store.get_evaluator(args.evaluator_id)
     issue = store.get_issue(evaluator.issue_id)
@@ -79,6 +82,7 @@ def evals_test(args: argparse.Namespace) -> int:
 
 
 def _unique_traces(traces: Iterable[Trace]) -> list[Trace]:
+    """Deduplicate traces by ID, keeping the last occurrence of each."""
     unique: dict[str, Trace] = {}
     for trace in traces:
         unique[trace.id] = trace

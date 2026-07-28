@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from traceport_agent.repository import validate_repository_url
+from traceport_agent.core.repository import validate_repository_url
 
 
 def test_repository_url_is_github_https_and_credential_free() -> None:

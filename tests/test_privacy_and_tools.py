@@ -6,9 +6,9 @@ import pytest
 from conftest import make_trace
 from traceport.adapters.memory import MemoryAdapter
 
-from traceport_agent.analyzer import compact_session
-from traceport_agent.deep_agent import AgentToolbox
-from traceport_agent.privacy import Redactor
+from traceport_agent.agents.toolbox import AgentToolbox
+from traceport_agent.core.privacy import Redactor
+from traceport_agent.traceport_integration.compaction import compact_session
 
 
 def test_redaction_happens_before_compact_persistence() -> None:

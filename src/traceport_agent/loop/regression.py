@@ -79,6 +79,7 @@ def create_regression_assertions(
 
 
 def default_evaluator(issue: Issue) -> EvaluatorSpec | None:
+    """Return the host-authored structural evaluator for known categories, else an LLM judge."""
     evaluator_id = f"eval_{issue.id.removeprefix('iss_')}"
     predicates: list[StructuralPredicate]
     if issue.category == IssueCategory.AGENT_LOOPING:
@@ -127,6 +128,7 @@ def default_evaluator(issue: Issue) -> EvaluatorSpec | None:
 def regression_example(
     issue: Issue, record: CompactSessionRecord, redactor: Redactor
 ) -> RegressionExample:
+    """Build one redacted regression example asserting the issue must not recur."""
     digest = hashlib.sha256(f"{issue.id}:{record.session_id}".encode()).hexdigest()[:12]
     if issue.category == IssueCategory.AGENT_LOOPING:
         assertions = [

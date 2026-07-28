@@ -4,9 +4,9 @@ import json
 
 import pytest
 
-from traceport_agent.issues import IssueLifecycle
-from traceport_agent.models import CandidateFinding, IssueCategory, SessionEvidence
-from traceport_agent.state import StateIdentityError, StateStore
+from traceport_agent.core.models import CandidateFinding, IssueCategory, SessionEvidence
+from traceport_agent.core.state import StateIdentityError, StateStore
+from traceport_agent.issues.lifecycle import IssueLifecycle
 
 
 def test_state_identity_and_overview_approval(tmp_path) -> None:

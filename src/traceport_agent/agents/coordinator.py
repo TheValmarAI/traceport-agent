@@ -24,7 +24,7 @@ from traceport_agent.traceport_integration.signals import is_priority_signal, pr
 
 
 class DeepAgentAnalyzer(SignalAnalyzer):
-    """Use deterministic signals plus bounded Deep Agents semantic screening."""
+    """Use deterministic signals plus bounded Deep Agents agentic screening."""
 
     def __init__(
         self,
@@ -76,7 +76,7 @@ class DeepAgentAnalyzer(SignalAnalyzer):
                             "these deterministic signal pairs and no others: "
                             f"{json.dumps(required_assessments)}. Return one signal_assessment "
                             "per pair with outcome handled or supports_finding. When the list is "
-                            "empty, return signal_assessments=[]. Separately use semantic "
+                            "empty, return signal_assessments=[]. Separately use agentic "
                             "reasoning to find unsupported or unexpectedly unhandled behavior. "
                             "Return findings=[] only when no supported failure remains."
                         ),
@@ -95,14 +95,14 @@ class DeepAgentAnalyzer(SignalAnalyzer):
             },
         )
         batch = _structured_batch(result)
-        semantic = batch.findings
+        agentic = batch.findings
         assessment_counts = _validate_signal_assessments(records, batch)
         with self._signal_assessment_lock:
             for outcome, count in assessment_counts.items():
                 self._signal_assessment_counts[outcome] += count
         outside_batch = [
             candidate.session_id
-            for candidate in semantic
+            for candidate in agentic
             if candidate.session_id not in batch_records
         ]
         if outside_batch:
@@ -110,8 +110,8 @@ class DeepAgentAnalyzer(SignalAnalyzer):
                 "The screener returned findings for sessions outside its batch: "
                 + ", ".join(sorted(set(outside_batch)))
             )
-        self._flagged.update(item.session_id for item in semantic)
-        return _deduplicate_candidates([*deterministic, *semantic])
+        self._flagged.update(item.session_id for item in agentic)
+        return _deduplicate_candidates([*deterministic, *agentic])
 
     def investigate(self, candidate: CandidateFinding, session: Session) -> CandidateFinding | None:
         self._flagged.add(session.id)

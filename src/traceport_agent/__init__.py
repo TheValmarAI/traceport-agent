@@ -1,7 +1,6 @@
 """Traceport Agent public package."""
 
-from traceport_agent.dispatch import CodingAgentDispatcher, LogDispatcher
-from traceport_agent.models import (
+from traceport_agent.core.models import (
     CodingAgentHandoff,
     DispatchResult,
     EvaluatorSpec,
@@ -9,6 +8,7 @@ from traceport_agent.models import (
     IssueCategory,
     RegressionExample,
 )
+from traceport_agent.issues.dispatch import CodingAgentDispatcher, LogDispatcher
 
 __all__ = [
     "CodingAgentDispatcher",

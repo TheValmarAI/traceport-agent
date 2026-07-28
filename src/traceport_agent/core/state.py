@@ -14,7 +14,7 @@ from typing import Any, TypeVar
 
 from pydantic import BaseModel
 
-from traceport_agent.models import (
+from traceport_agent.core.models import (
     CodingAgentHandoff,
     Cursor,
     EvaluatorSpec,

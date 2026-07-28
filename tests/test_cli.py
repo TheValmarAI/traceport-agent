@@ -42,7 +42,7 @@ def test_init_writes_no_credentials_and_first_run_requests_approval(tmp_path) ->
 
 
 def test_doctor_reports_credential_free_self_tracing_status(tmp_path, monkeypatch, capsys) -> None:
-    from traceport_agent.cli import _doctor
+    from traceport_agent.cli.init import doctor
 
     config_path = tmp_path / "traceport-agent.toml"
     config_path.write_text(
@@ -64,14 +64,14 @@ investigator = "fake:test"
         def close(self) -> None:
             pass
 
-    monkeypatch.setattr("traceport_agent.cli.TraceClient.from_env", lambda provider: object())
-    monkeypatch.setattr("traceport_agent.cli._validate_model", lambda model: None)
+    monkeypatch.setattr("traceport_agent.cli.init.TraceClient.from_env", lambda provider: object())
+    monkeypatch.setattr("traceport_agent.cli.init.validate_model", lambda model: None)
     monkeypatch.setattr(
-        "traceport_agent.cli.AgentTracer.from_environment",
+        "traceport_agent.cli.init.AgentTracer.from_environment",
         lambda config: FakeTracer(),
     )
 
-    result = _doctor(
+    result = doctor(
         Namespace(
             config=config_path,
             state=tmp_path / "state",

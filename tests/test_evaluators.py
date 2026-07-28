@@ -3,14 +3,14 @@ from __future__ import annotations
 import pytest
 from conftest import make_trace
 
-from traceport_agent.evaluators import (
+from traceport_agent.core.models import EvaluatorSpec, StructuralPredicate
+from traceport_agent.evaluation.judge import (
     LangChainJudge,
     evaluate_structural,
 )
-from traceport_agent.evaluators import (
+from traceport_agent.evaluation.judge import (
     test_evaluator as run_evaluator_test,
 )
-from traceport_agent.models import EvaluatorSpec, StructuralPredicate
 
 
 def test_structural_evaluator_validates_on_two_evidence_and_controls() -> None:

@@ -14,6 +14,7 @@ from traceport_agent.core.self_tracing import AgentTracer
 
 
 def init(args: argparse.Namespace) -> int:
+    """Write a new config file and bind an empty state directory to it."""
     if args.config.exists():
         raise ValueError(f"Refusing to overwrite existing config: {args.config}")
     if args.repo:
@@ -35,6 +36,7 @@ def init(args: argparse.Namespace) -> int:
 
 
 def doctor(args: argparse.Namespace) -> int:
+    """Validate state, provider, model, self-tracing, and repository; print no credentials."""
     config, bound_store = context(args)
     checks: list[tuple[str, str]] = []
     bound_store.initialize()
@@ -82,6 +84,7 @@ def doctor(args: argparse.Namespace) -> int:
 
 
 def overview_show(args: argparse.Namespace) -> int:
+    """Print the current Agent Overview and its approval status."""
     config, bound_store = context(args)
     bound_store.initialize()
     del config
@@ -93,6 +96,7 @@ def overview_show(args: argparse.Namespace) -> int:
 
 
 def overview_approve(args: argparse.Namespace) -> int:
+    """Approve the current Agent Overview so scheduled analysis can proceed."""
     _, bound_store = context(args)
     digest = bound_store.approve_overview()
     print(f"Approved current Agent Overview sha256:{digest}.")

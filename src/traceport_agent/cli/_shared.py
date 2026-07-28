@@ -13,15 +13,18 @@ from traceport_agent.core.state import StateStore
 
 
 def context(args: argparse.Namespace) -> tuple[AgentConfig, StateStore]:
+    """Load the config file and bind its state store for one CLI invocation."""
     config = load_config(args.config)
     return config, store(config, args.state)
 
 
 def store(config: AgentConfig, state_path: Path) -> StateStore:
+    """Bind a state store at `state_path` to the identity declared by `config`."""
     return StateStore(state_path, config.state_identity)
 
 
 def validate_model(identifier: str) -> None:
+    """Raise if `identifier` isn't a resolvable `provider:model` identifier."""
     if ":" not in identifier or identifier.startswith(":") or identifier.endswith(":"):
         raise ValueError("Model identifiers must use provider:model format.")
     try:
@@ -35,6 +38,7 @@ def validate_model(identifier: str) -> None:
 
 
 def parse_datetime(value: str) -> datetime:
+    """Parse an ISO-8601 CLI argument, accepting a trailing `Z` for UTC."""
     try:
         return datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError as error:
@@ -44,4 +48,5 @@ def parse_datetime(value: str) -> datetime:
 
 
 def to_json(value: Any) -> str:
+    """Serialize `value` to stable, ASCII-safe JSON for CLI output."""
     return json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)

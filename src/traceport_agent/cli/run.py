@@ -10,6 +10,7 @@ from traceport_agent.loop.run import run_scan
 
 
 def run(args: argparse.Namespace) -> int:
+    """Run one bounded scan, mounting the optional read-only repository once approved."""
     config, store = context(args)
     progress = print_progress if args.verbose else None
     if not store.overview_path.exists() or not store.overview_is_approved():

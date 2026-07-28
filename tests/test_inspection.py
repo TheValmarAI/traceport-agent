@@ -6,9 +6,9 @@ from traceport import AgentSpan, Span, SpanKind, Status, TokenUsage, Trace
 from traceport.adapters.memory import MemoryAdapter
 from traceport.inspection import build_transcript_view, effective_token_total
 
-from traceport_agent.analyzer import compact_session
-from traceport_agent.inspection import bounded_session_context
-from traceport_agent.privacy import Redactor
+from traceport_agent.core.privacy import Redactor
+from traceport_agent.traceport_integration.compaction import compact_session
+from traceport_agent.traceport_integration.inspection import bounded_session_context
 
 
 def test_message_views_bound_system_prompts_and_expand_only_selected_indexes() -> None:

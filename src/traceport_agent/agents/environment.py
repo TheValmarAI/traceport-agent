@@ -88,6 +88,7 @@ def build_agent_environment(
 
 
 def target_agent_context(config: AgentConfig, store: StateStore) -> str:
+    """Append the operator description and approved Agent Overview to a prompt, if present."""
     sections: list[str] = []
     description = config.agent.normalized_description
     if description is not None:

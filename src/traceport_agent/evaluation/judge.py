@@ -11,15 +11,15 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel, Field
 from traceport import SpanKind, Status, Trace
 
-from traceport_agent.inspection import bounded_trace_context
-from traceport_agent.models import (
+from traceport_agent.core.models import (
     EvaluationCase,
     EvaluatorSpec,
     EvaluatorValidation,
     StructuralPredicate,
     utc_now,
 )
-from traceport_agent.privacy import Redactor
+from traceport_agent.core.privacy import Redactor
+from traceport_agent.traceport_integration.inspection import bounded_trace_context
 
 
 class Judge(Protocol):

@@ -7,8 +7,8 @@ from traceport import Span, SpanKind, Status, Trace
 from traceport.adapters.memory import MemoryAdapter
 from traceport.client import TraceClient
 
-from traceport_agent.config import AgentConfig
-from traceport_agent.models import CandidateFinding, CompactSessionRecord
+from traceport_agent.core.config import AgentConfig
+from traceport_agent.core.models import CandidateFinding, CompactSessionRecord
 
 
 class FixtureAnalyzer:

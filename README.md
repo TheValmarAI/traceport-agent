@@ -16,7 +16,7 @@ flowchart TD
     N -- "Yes" --> V["Build bounded, redacted transcripts<br/>with metrics and objective telemetry facts"]
     V --> B["Group into batches of N<br/>default: 20, concurrency: 4"]
     O["Approved Agent Overview<br/>+ optional agent description"] --> S
-    B --> S["Semantic screening<br/>across each bounded session"]
+    B --> S["Agentic screening<br/>across each bounded session"]
     S --> D{"Candidate failure?"}
     D -- "No" --> Z
     D -- "Yes" --> T["Write all fetched traces once<br/>to a temporary redacted workspace"]
@@ -59,7 +59,7 @@ Every candidate and durable issue uses one category from this stable taxonomy:
 
 | Name | Tools available | Output type | Description |
 | --- | --- | --- | --- |
-| Session screener | `list_scan_records`, `get_session_transcript` | `CandidateFindingBatch` with findings plus exact `SignalAssessment` records for supplied deterministic signals | Screens bounded batches for semantic failures. It cannot read repository files, hydrate investigator context, expand messages, or assess signal families that were not supplied. |
+| Session screener | `list_scan_records`, `get_session_transcript` | `CandidateFindingBatch` with findings plus exact `SignalAssessment` records for supplied deterministic signals | Screens bounded batches for agentic failures. It cannot read repository files, hydrate investigator context, expand messages, or assess signal families that were not supplied. |
 | Issue investigator | `get_session_context`, `get_message_chunk`, `list_issues`, plus read-only `grep` and targeted file reads under `/telemetry/` and optional `/repo/` | `CandidateFindingBatch` containing zero or one revised finding for the flagged session | Verifies or refutes a screening candidate using larger bounded context. All fetched traces are stored once in a temporary redacted workspace, so it can search across them without another provider request or automatically loading them into its context. |
 
 The Python host orchestrates these two agents directly. There is no supervisor LLM that delegates
@@ -297,16 +297,16 @@ telemetry facts; they do not infer behavioral failures. A fact raises priority b
 automatically become an issue. The host passes the screener the exact session/signal pairs that
 exist. The screener must return exactly one compact `SignalAssessment` per pair: `handled` or
 `supports_finding`. Missing, duplicate, and extra assessments are rejected. Sessions with no
-deterministic signals return no assessments, while normal semantic screening still runs.
+deterministic signals return no assessments, while normal agentic screening still runs.
 
-| Signal | Objective telemetry fact | Semantic decision |
+| Signal | Objective telemetry fact | Agentic decision |
 | --- | --- | --- |
 | Explicit errors | Failed tool spans and failed root traces | Did the agent cause, ignore, or correctly handle the error? |
 | Timeouts | Failed spans whose error explicitly says timeout or deadline exceeded | Was recovery missing or incorrect? |
 | Online evaluator failures | Failed evaluator spans, failed score/verdict payloads, and LangSmith evaluator feedback | What user-visible failure does the evaluator evidence support? |
 | Negative user feedback | Native LangSmith feedback plus provider `feedback_stats`; positive feedback is ignored | Does the conversation support the feedback, and which failure category fits? |
 
-Everything else is semantic. The screener reads the bounded conversation and compares it with the
+Everything else is agentic. The screener reads the bounded conversation and compares it with the
 Agent Overview, configured description, and observed tools. This covers unsupported requests,
 refusals, looping, context problems, unusual latency or step counts, and other surprising behavior
 without brittle keyword rules. It can classify the result as `feature_gap`,

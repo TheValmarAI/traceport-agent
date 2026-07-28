@@ -28,6 +28,7 @@ ProgressCallback = Callable[[str], None]
 def deduplicate_findings(
     findings: list[CandidateFinding],
 ) -> list[CandidateFinding]:
+    """Keep the last finding per (session, category, cluster) triple."""
     unique: dict[tuple[str, str, str], CandidateFinding] = {}
     for finding in findings:
         unique[(finding.session_id, finding.category.value, finding.cluster_key)] = finding
@@ -46,6 +47,7 @@ def apply_clusters(
     tracer: AgentTracer,
     progress: ProgressCallback | None,
 ) -> None:
+    """For each cluster past evidence threshold, upsert the issue, evaluator, and regressions."""
     lifecycle = IssueLifecycle(store)
     existing_keys = {
         (issue.category.value, issue.cluster_key): issue for issue in store.list_issues()

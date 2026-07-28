@@ -5,10 +5,10 @@ import json
 from conftest import make_trace
 from traceport.adapters.memory import MemoryAdapter
 
-from traceport_agent.config import AgentConfig
-from traceport_agent.deep_agent import _agent_environment
-from traceport_agent.privacy import Redactor
-from traceport_agent.telemetry_workspace import temporary_telemetry_workspace
+from traceport_agent.agents.environment import build_agent_environment
+from traceport_agent.core.config import AgentConfig
+from traceport_agent.core.privacy import Redactor
+from traceport_agent.traceport_integration.workspace import temporary_telemetry_workspace
 
 
 def test_temporary_workspace_contains_all_redacted_trace_files_then_disappears() -> None:
@@ -47,7 +47,7 @@ def test_temporary_workspace_contains_all_redacted_trace_files_then_disappears()
                 "models": {"investigator": "fake:test"},
             }
         )
-        backend, *_ = _agent_environment(
+        backend, *_ = build_agent_environment(
             config,
             repository_path=None,
             telemetry_path=root,

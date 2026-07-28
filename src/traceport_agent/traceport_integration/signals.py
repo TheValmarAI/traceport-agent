@@ -8,7 +8,7 @@ from typing import Any
 
 from traceport import Session, TraceClient
 
-from traceport_agent.config import SignalPolicyConfig
+from traceport_agent.core.config import SignalPolicyConfig
 
 PRIORITY_SIGNAL_PREFIXES = (
     "explicit_error:",
@@ -33,7 +33,7 @@ _NEGATIVE_VALUES = {
 
 
 def is_priority_signal(signal: str) -> bool:
-    """Return whether semantic screening must explicitly disposition this cue."""
+    """Return whether agentic screening must explicitly disposition this cue."""
     return signal.startswith(PRIORITY_SIGNAL_PREFIXES)
 
 

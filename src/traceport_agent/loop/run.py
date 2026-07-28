@@ -152,9 +152,7 @@ def _run_scan(
         report.listed_sessions = len(fetched.refs)
         report.errors.extend(fetched.feedback_warnings)
         report.metadata["priority_signal_count"] = sum(
-            is_priority_signal(signal)
-            for record in fetched.records
-            for signal in record.signals
+            is_priority_signal(signal) for record in fetched.records for signal in record.signals
         )
         report.screened_sessions = len(fetched.records)
 
@@ -173,9 +171,11 @@ def _run_scan(
                 telemetry_path,
             )
             if progress is not None:
+                trace_count = sum(
+                    len(session.full_traces) for session in fetched.listed_sessions.values()
+                )
                 progress(
-                    "Prepared a temporary redacted workspace containing "
-                    f"{sum(len(session.full_traces) for session in fetched.listed_sessions.values())} "
+                    f"Prepared a temporary redacted workspace containing {trace_count} "
                     "fetched traces for investigator search."
                 )
         else:
@@ -219,7 +219,7 @@ def _screen(
     tracer: AgentTracer,
     progress: ProgressCallback | None,
 ) -> list[CandidateFinding]:
-    """Group new-or-changed sessions into batches and screen each one semantically."""
+    """Group new-or-changed sessions into batches and screen each one agentically."""
     batches = [
         records[index : index + config.trace.batch_size]
         for index in range(0, len(records), config.trace.batch_size)
@@ -257,7 +257,9 @@ def _screen(
         ):
             result = active_analyzer.screen_batch(batch)
         if progress is not None:
-            progress(f"Finished batch {batch_index}/{batch_count}: {len(result)} candidate findings.")
+            progress(
+                f"Finished batch {batch_index}/{batch_count}: {len(result)} candidate findings."
+            )
         return result
 
     with ContextThreadPoolExecutor(max_workers=config.trace.concurrency) as executor:
