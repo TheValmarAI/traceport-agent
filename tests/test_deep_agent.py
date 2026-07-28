@@ -285,7 +285,17 @@ def test_direct_agents_receive_only_their_tools_and_context(tmp_path, monkeypatc
     monkeypatch.setattr(deepagents, "create_deep_agent", fake_create_deep_agent)
 
     create_screener_agent(config, store, {}, {})
-    create_investigator_agent(config, store, {}, {}, set(), None)
+    telemetry_path = tmp_path / "telemetry"
+    telemetry_path.mkdir()
+    create_investigator_agent(
+        config,
+        store,
+        {},
+        {},
+        set(),
+        None,
+        telemetry_path,
+    )
 
     description = config.agent.normalized_description or ""
     assert {agent["name"] for agent in captured} == {
@@ -304,6 +314,10 @@ def test_direct_agents_receive_only_their_tools_and_context(tmp_path, monkeypatc
     assert "prefer a low-confidence feature_gap candidate" in str(screener["system_prompt"])
     assert "get_message_chunk" in str(investigator["system_prompt"])
     assert "do not read every chunk by default" in str(investigator["system_prompt"])
+    assert "/telemetry/index.json" in str(investigator["system_prompt"])
+    assert "use grep" in str(investigator["system_prompt"])
+    assert "/telemetry/" in investigator["backend"].routes
+    assert "/telemetry/**" in investigator["permissions"][0].paths
     assert {tool.name for tool in investigator["tools"]} >= {  # type: ignore[union-attr]
         "get_session_context",
         "get_message_chunk",

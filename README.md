@@ -19,7 +19,8 @@ flowchart TD
     B --> S["Semantic screening<br/>across each bounded session"]
     S --> D{"Candidate failure?"}
     D -- "No" --> Z
-    D -- "Yes" --> I["Focused investigation<br/>larger bounded transcript"]
+    D -- "Yes" --> T["Write all fetched traces once<br/>to a temporary redacted workspace"]
+    T --> I["Focused investigation<br/>larger bounded transcript + targeted grep"]
     R["Optional read-only repository"] --> I
     I --> M["Diagnose, cluster, and compare with<br/>open, resolved, and dismissed issues"]
     M --> E{"Evidence threshold met?"}
@@ -59,14 +60,16 @@ Every candidate and durable issue uses one category from this stable taxonomy:
 | Name | Tools available | Output type | Description |
 | --- | --- | --- | --- |
 | Session screener | `list_scan_records`, `get_session_transcript` | `CandidateFindingBatch` with findings plus exact `SignalAssessment` records for supplied deterministic signals | Screens bounded batches for semantic failures. It cannot read repository files, hydrate investigator context, expand messages, or assess signal families that were not supplied. |
-| Issue investigator | `get_session_context`, `get_message_chunk`, `list_issues` | `CandidateFindingBatch` containing zero or one revised finding for the flagged session | Verifies or refutes a screening candidate using larger bounded context, targeted redacted message chunks, existing issues, and an optional read-only repository. |
+| Issue investigator | `get_session_context`, `get_message_chunk`, `list_issues`, plus read-only `grep` and targeted file reads under `/telemetry/` and optional `/repo/` | `CandidateFindingBatch` containing zero or one revised finding for the flagged session | Verifies or refutes a screening candidate using larger bounded context. All fetched traces are stored once in a temporary redacted workspace, so it can search across them without another provider request or automatically loading them into its context. |
 
 The Python host orchestrates these two agents directly. There is no supervisor LLM that delegates
 or reformats their responses.
 
 Evaluator testing and regression assertion creation are separate host-controlled pipeline steps, not
 AI agents. This keeps artifact generation predictable and prevents a model from inventing
-executable evaluator logic.
+executable evaluator logic. Semantic recurrence evaluators receive only trace metrics, compact span
+summaries, and bounded beginning/end transcript excerpts. Full span inputs, outputs, raw provider
+records, and temporary telemetry files are never dumped into the evaluator prompt.
 
 The first run drafts the Agent Overview and pauses for approval. Later one-shot runs process only
 new or changed sessions. Each session is screened once per fingerprint, batches keep model calls

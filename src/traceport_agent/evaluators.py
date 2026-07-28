@@ -11,6 +11,7 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel, Field
 from traceport import SpanKind, Status, Trace
 
+from traceport_agent.inspection import bounded_trace_context
 from traceport_agent.models import (
     EvaluationCase,
     EvaluatorSpec,
@@ -18,6 +19,7 @@ from traceport_agent.models import (
     StructuralPredicate,
     utc_now,
 )
+from traceport_agent.privacy import Redactor
 
 
 class Judge(Protocol):
@@ -37,8 +39,18 @@ class JudgeVerdict(BaseModel):
 class LangChainJudge:
     """Provider-neutral structured judge initialized from a provider:model string."""
 
-    def __init__(self, model_identifier: str) -> None:
+    def __init__(
+        self,
+        model_identifier: str,
+        *,
+        redactor: Redactor | None = None,
+        per_message_chars: int = 1_000,
+        total_chars: int = 12_000,
+    ) -> None:
         self.model_identifier = model_identifier
+        self.redactor = redactor or Redactor()
+        self.per_message_chars = per_message_chars
+        self.total_chars = total_chars
         self._model: Any | None = None
 
     def __call__(self, prompt: str, trace: Trace) -> tuple[bool, str]:
@@ -48,6 +60,12 @@ class LangChainJudge:
             self._model = init_chat_model(self.model_identifier).with_structured_output(
                 JudgeVerdict
             )
+        telemetry = bounded_trace_context(
+            trace,
+            redact=self.redactor.redact,
+            per_message_chars=self.per_message_chars,
+            total_chars=self.total_chars,
+        )
         result = self._model.invoke(
             [
                 {
@@ -60,10 +78,7 @@ class LangChainJudge:
                 },
                 {
                     "role": "user",
-                    "content": (
-                        f"Evaluator:\n{prompt}\n\nTrace telemetry:\n"
-                        f"{trace.model_dump_json(exclude={'raw'})}"
-                    ),
+                    "content": (f"Evaluator:\n{prompt}\n\nTrace telemetry:\n{telemetry}"),
                 },
             ]
         )
@@ -254,6 +269,8 @@ def _is_grounded(verdict: JudgeVerdict, trace: Trace) -> bool:
         "token",
         "tool",
         "metadata",
+        "message",
+        "transcript",
         *[span.id.lower() for span in trace.spans],
         *[span.name.lower() for span in trace.spans],
     }

@@ -12,6 +12,7 @@ _DEFAULT_PATTERNS = [
     r"\b(?:\+?\d[\d .()-]{7,}\d)\b",
     r"\b\d{3}-\d{2}-\d{4}\b",
     r"\b(?:sk|pk|ghp|github_pat)_[A-Za-z0-9_-]{12,}\b",
+    r"\b(?:lsv2|pylf)(?:_[A-Za-z0-9-]+){2,}\b",
 ]
 
 

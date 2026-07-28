@@ -105,3 +105,49 @@ def test_judge_rejects_ungrounded_structured_output() -> None:
 
     with pytest.raises(ValueError, match="did not reference"):
         judge("Check recurrence.", make_trace("trace-1"))
+
+
+def test_judge_uses_redacted_bounded_telemetry_not_full_span_payloads() -> None:
+    class CapturingStructuredModel:
+        def __init__(self) -> None:
+            self.messages = []
+
+        def invoke(self, messages):
+            self.messages = messages
+            return {
+                "verdict": True,
+                "explanation": "The failure appears in the bounded transcript.",
+                "evidence": ["trace-bounded"],
+            }
+
+    trace = make_trace(
+        "trace-bounded",
+        system_prompt="SYSTEM-BEGIN " + ("x" * 20_000) + " SYSTEM-END",
+        human_message="Please upload this.",
+        ai_message="I cannot upload it here.",
+    )
+    trace.spans[0].inputs["memory_contents"] = {
+        "/private/context.md": "This must never be injected wholesale."
+    }
+    trace.spans[0].inputs["api_key"] = "secret-evaluator-key"
+    model = CapturingStructuredModel()
+    judge = LangChainJudge(
+        "fake:test",
+        per_message_chars=500,
+        total_chars=2_000,
+    )
+    judge._model = model
+
+    verdict, _ = judge("Check feature-gap recurrence.", trace)
+
+    assert verdict is True
+    user_prompt = model.messages[1]["content"]
+    telemetry = user_prompt.split("Trace telemetry:\n", maxsplit=1)[1]
+    assert len(telemetry) <= 2_000
+    assert "SYSTEM-BEGIN" in telemetry
+    assert "SYSTEM-END" in telemetry
+    assert "characters omitted" in telemetry
+    assert "memory_contents" not in telemetry
+    assert "secret-evaluator-key" not in telemetry
+    assert '"inputs"' not in telemetry
+    assert '"outputs"' not in telemetry

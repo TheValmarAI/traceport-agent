@@ -23,6 +23,7 @@ from traceport_agent.config import (
 from traceport_agent.dispatch import LogDispatcher, build_handoff
 from traceport_agent.evaluators import LangChainJudge, test_evaluator
 from traceport_agent.issues import IssueLifecycle
+from traceport_agent.privacy import Redactor
 from traceport_agent.repository import read_only_checkout, validate_repository_url
 from traceport_agent.scan import run_scan
 from traceport_agent.self_tracing import AgentTracer
@@ -339,7 +340,12 @@ def _evals_test(args: argparse.Namespace) -> int:
         evaluator,
         evidence,
         controls,
-        judge=LangChainJudge(config.models.evaluator or config.models.investigator),
+        judge=LangChainJudge(
+            config.models.evaluator or config.models.investigator,
+            redactor=Redactor(config.privacy.extra_secret_patterns),
+            per_message_chars=config.privacy.screener_message_chars,
+            total_chars=config.privacy.screener_total_chars,
+        ),
         min_evidence_traces=config.evaluators.min_evidence_traces,
         min_control_traces=config.evaluators.min_control_traces,
         min_sensitivity=config.evaluators.min_sensitivity,

@@ -6,6 +6,7 @@ import hashlib
 import json
 from collections import defaultdict
 from collections.abc import Callable
+from contextlib import ExitStack
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
@@ -40,6 +41,7 @@ from traceport_agent.signals import (
     read_provider_feedback_signals,
 )
 from traceport_agent.state import StateStore
+from traceport_agent.telemetry_workspace import temporary_telemetry_workspace
 
 ProgressCallback = Callable[[str], None]
 
@@ -152,7 +154,7 @@ def _run_scan(
     max_sessions: int | None,
     progress: ProgressCallback | None,
 ) -> ScanReport:
-    with store.lock():
+    with store.lock(), ExitStack() as scan_resources:
         if not store.overview_path.exists():
             store.write_overview_draft(_overview_draft(config))
             _emit_progress(progress, "Created the initial Agent Overview draft.")
@@ -249,7 +251,30 @@ def _run_scan(
                 )
         report.screened_sessions = len(records)
 
-        active_analyzer = analyzer or DeepAgentAnalyzer(config, store, sessions, repository_path)
+        if analyzer is None:
+            telemetry_path = scan_resources.enter_context(
+                temporary_telemetry_workspace(
+                    listed_sessions.values(),
+                    redactor=redactor,
+                )
+            )
+            active_analyzer: Analyzer = DeepAgentAnalyzer(
+                config,
+                store,
+                sessions,
+                repository_path,
+                telemetry_path,
+            )
+            _emit_progress(
+                progress,
+                (
+                    "Prepared a temporary redacted workspace containing "
+                    f"{sum(len(session.full_traces) for session in listed_sessions.values())} "
+                    "fetched traces for investigator search."
+                ),
+            )
+        else:
+            active_analyzer = analyzer
         batches = [
             records[index : index + config.trace.batch_size]
             for index in range(0, len(records), config.trace.batch_size)
@@ -481,6 +506,9 @@ def _apply_clusters(
                 policy=config.evaluators,
                 evidence_traces=evidence_traces,
                 controls=matched_controls,
+                redactor=redactor,
+                evaluator_message_chars=config.privacy.screener_message_chars,
+                evaluator_total_chars=config.privacy.screener_total_chars,
             )
         if evaluator is not None:
             _emit_progress(
@@ -526,6 +554,9 @@ def _test_recurrence_evaluator(
     policy: EvaluatorPolicyConfig,
     evidence_traces: list[Trace],
     controls: list[Trace],
+    redactor: Redactor,
+    evaluator_message_chars: int,
+    evaluator_total_chars: int,
 ) -> EvaluatorSpec | None:
     """Build and sample-test the issue's host-controlled recurrence evaluator."""
     evaluator = _default_evaluator(issue)
@@ -534,7 +565,12 @@ def _test_recurrence_evaluator(
             evaluator,
             evidence_traces,
             controls,
-            judge=LangChainJudge(evaluator_model),
+            judge=LangChainJudge(
+                evaluator_model,
+                redactor=redactor,
+                per_message_chars=evaluator_message_chars,
+                total_chars=evaluator_total_chars,
+            ),
             min_evidence_traces=policy.min_evidence_traces,
             min_control_traces=policy.min_control_traces,
             min_sensitivity=policy.min_sensitivity,
