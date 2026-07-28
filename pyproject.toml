@@ -93,6 +93,3 @@ packages = ["traceport_agent"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
-
-[tool.uv.sources]
-traceport = { path = "../traceport", editable = true }

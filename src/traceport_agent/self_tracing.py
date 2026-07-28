@@ -169,14 +169,12 @@ def _reject_source_destination_collision(
     if config.trace.provider.lower() != "langsmith":
         return
     source_workspace = environment.get("LANGSMITH_WORKSPACE_ID", "").strip()
-    if not source_workspace:
-        return
     source_endpoint = (
         environment.get("LANGSMITH_ENDPOINT", "").strip() or _DEFAULT_LANGSMITH_ENDPOINT
     )
     same_destination = (
         _normalize_endpoint(source_endpoint) == _normalize_endpoint(settings.endpoint)
-        and source_workspace == settings.workspace_id
+        and (not source_workspace or source_workspace == settings.workspace_id)
         and config.trace.project == settings.project
     )
     if same_destination:

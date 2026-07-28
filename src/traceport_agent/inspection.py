@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import TypeVar
 
 from traceport import Session, SpanKind, Status, Trace
@@ -21,7 +21,8 @@ def bounded_session_context(
 ) -> str:
     """Return a redacted, content-bounded session payload for an investigator model."""
     events = session.agent_traces
-    fair_share = max(256, total_chars // max(1, len(events)))
+    transcript_budget = max(1, total_chars // 2)
+    fair_share = max(1, transcript_budget // max(1, len(events)))
     message_cap = min(per_message_chars, fair_share)
     transcript = build_transcript_view(
         kind="session",
@@ -33,18 +34,20 @@ def bounded_session_context(
         transform=redact,
         max_chars=message_cap,
     )
+    messages = _head_tail(transcript.messages, limit=50)
+    included_traces = _head_tail(session.full_traces, limit=10)
     traces = [
         {
-            "trace_id": trace.id,
+            "trace_id": redact(trace.id, limit=200),
             "status": (trace.status.value if isinstance(trace.status, Status) else trace.status),
             "latency_ms": trace.latency_ms,
             "tokens": effective_token_total(trace),
             "cost_usd": trace.cost_usd,
             "spans": [
                 {
-                    "id": span.id,
-                    "parent_id": span.parent_id,
-                    "name": span.name,
+                    "id": redact(span.id, limit=200),
+                    "parent_id": (redact(span.parent_id, limit=200) if span.parent_id else None),
+                    "name": redact(span.name, limit=300),
                     "span_kind": (
                         span.span_kind.value
                         if isinstance(span.span_kind, SpanKind)
@@ -62,16 +65,18 @@ def bounded_session_context(
                     ),
                     "tokens": (span.token_usage.total if span.token_usage is not None else None),
                 }
-                for span in trace.spans
+                for span in _head_tail(trace.spans, limit=10)
             ],
         }
-        for trace in session.full_traces
+        for trace in included_traces
     ]
     payload = {
-        "session_id": session.id,
-        "trace_ids": [trace.id for trace in session.full_traces],
+        "session_id": redact(session.id, limit=200),
+        "trace_ids": [
+            redact(trace.id, limit=200) for trace in _head_tail(session.full_traces, limit=40)
+        ],
         "provider": session.provider,
-        "project": session.project,
+        "project": redact(session.project, limit=300) if session.project else None,
         "status": (session.status.value if isinstance(session.status, Status) else session.status),
         "tokens": sum(
             total
@@ -79,15 +84,19 @@ def bounded_session_context(
             if (total := effective_token_total(trace)) is not None
         )
         or None,
-        "messages": [message.model_dump(mode="json") for message in transcript.messages],
         "traces": traces,
         "content_policy": {
             "per_message_chars": message_cap,
             "total_chars": total_chars,
             "full_content_available_to_model": False,
+            "message_count": len(transcript.messages),
+            "included_messages": len(messages),
+            "trace_count": len(session.full_traces),
+            "included_traces": len(included_traces),
         },
+        "messages": [message.model_dump(mode="json") for message in messages],
     }
-    return json.dumps(payload, ensure_ascii=False, default=str)
+    return _bounded_json(payload, limit=total_chars)
 
 
 def bounded_trace_context(
@@ -167,10 +176,35 @@ def _head_tail(values: Sequence[_T], *, limit: int) -> list[_T]:
 def _head_tail_text(value: str, *, limit: int) -> str:
     if len(value) <= limit:
         return value
-    marker = f"\n… [{len(value) - limit} characters omitted from evaluator context] …\n"
+    marker = f"\n… [{len(value) - limit} characters omitted from context] …\n"
     content_limit = limit - len(marker)
     if content_limit < 2:
         return value[:limit]
     head = max(1, content_limit * 2 // 3)
     tail = max(1, content_limit - head)
     return value[:head] + marker + value[-tail:]
+
+
+def _bounded_json(payload: Mapping[str, object], *, limit: int) -> str:
+    """Return valid JSON no longer than limit, using a head/tail envelope if necessary."""
+    rendered = json.dumps(payload, ensure_ascii=False, default=str)
+    if len(rendered) <= limit:
+        return rendered
+
+    envelope: dict[str, object] = {
+        "context_excerpt": "",
+        "content_policy": {
+            "total_chars": limit,
+            "outer_truncated": True,
+            "format": "head_tail_json_excerpt",
+        },
+    }
+    empty = json.dumps(envelope, ensure_ascii=False)
+    excerpt_limit = max(1, limit - len(empty))
+    while excerpt_limit > 0:
+        envelope["context_excerpt"] = _head_tail_text(rendered, limit=excerpt_limit)
+        bounded = json.dumps(envelope, ensure_ascii=False)
+        if len(bounded) <= limit:
+            return bounded
+        excerpt_limit -= len(bounded) - limit
+    return "{}"

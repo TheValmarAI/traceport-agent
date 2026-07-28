@@ -10,3 +10,4 @@ dist/
 state/
 .traceport-agent/
 traceport-agent.toml
+uv.lock

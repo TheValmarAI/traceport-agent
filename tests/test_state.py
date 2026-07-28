@@ -86,3 +86,51 @@ def test_issue_matching_suppression_and_reopening(tmp_path) -> None:
     canonical = json.loads((store.root / "issues" / f"{issue.id}.json").read_text())
     assert canonical["schema_version"] == 1
     assert (store.root / "issues" / f"{issue.id}.md").exists()
+
+
+def test_issue_updates_are_persisted_when_evidence_is_unchanged(tmp_path) -> None:
+    store = StateStore(tmp_path / "state", "memory|demo|none")
+    store.initialize()
+    lifecycle = IssueLifecycle(store)
+    evidence = [
+        SessionEvidence(
+            provider="memory",
+            project="demo",
+            session_id="s1",
+            trace_ids=["t1"],
+            reason="same evidence",
+        )
+    ]
+    initial = CandidateFinding(
+        session_id="s1",
+        category=IssueCategory.FEATURE_GAP,
+        cluster_key="feature_gap:upload",
+        title="Old title",
+        reason="missing upload",
+        diagnosis="Old diagnosis",
+        severity="low",
+        confidence=0.8,
+        source_locations=["old.py:1"],
+    )
+    issue, _ = lifecycle.upsert(initial, evidence)
+    assert issue is not None
+
+    updated, action = lifecycle.upsert(
+        initial.model_copy(
+            update={
+                "title": "New title",
+                "diagnosis": "New diagnosis",
+                "severity": "high",
+                "source_locations": ["new.py:2"],
+            }
+        ),
+        evidence,
+    )
+
+    assert updated is not None and action == "updated"
+    persisted = store.get_issue(updated.id)
+    assert persisted.title == "New title"
+    assert persisted.diagnosis == "New diagnosis"
+    assert persisted.severity == "high"
+    assert persisted.source_locations == ["new.py:2", "old.py:1"]
+    assert persisted.revision == 2

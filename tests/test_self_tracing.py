@@ -143,6 +143,26 @@ def test_identical_source_and_self_tracing_destination_is_rejected(config) -> No
         )
 
 
+def test_matching_endpoint_and_project_are_rejected_for_implicit_source_workspace(
+    config,
+) -> None:
+    config.trace.provider = "langsmith"
+    config.trace.project = "same-project"
+
+    with pytest.raises(ValueError, match="same LangSmith endpoint, workspace, and project"):
+        load_self_tracing_settings(
+            config,
+            environ={
+                "LANGSMITH_API_KEY": "source-key",
+                "LANGSMITH_ENDPOINT": "https://api.smith.langchain.com/",
+                "TRACEPORT_AGENT_LANGSMITH_API_KEY": "agent-key",
+                "TRACEPORT_AGENT_LANGSMITH_ENDPOINT": "https://api.smith.langchain.com",
+                "TRACEPORT_AGENT_LANGSMITH_WORKSPACE_ID": "explicit-agent-workspace",
+                "TRACEPORT_AGENT_LANGSMITH_PROJECT": "same-project",
+            },
+        )
+
+
 def test_scan_traces_nested_operations_and_preserves_parent_in_workers(
     config,
     trace_client,

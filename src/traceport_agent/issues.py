@@ -45,15 +45,20 @@ class IssueLifecycle:
             return issue, "created"
 
         merged = _deduplicate_evidence([*existing.evidence, *evidence])
-        changed = merged != existing.evidence
+        source_locations = sorted(set(existing.source_locations + candidate.source_locations))
+        changed = (
+            merged != existing.evidence
+            or existing.title != candidate.title
+            or existing.severity != candidate.severity
+            or existing.diagnosis != candidate.diagnosis
+            or existing.source_locations != source_locations
+        )
         reopened = existing.status == "resolved"
         existing.status = "open"
         existing.title = candidate.title
         existing.severity = candidate.severity
         existing.diagnosis = candidate.diagnosis
-        existing.source_locations = sorted(
-            set(existing.source_locations + candidate.source_locations)
-        )
+        existing.source_locations = source_locations
         existing.evidence = merged
         if changed or reopened:
             existing.revision += 1

@@ -124,3 +124,38 @@ def test_investigator_session_context_is_bounded_and_content_free_for_spans() ->
     assert payload["session_id"] == "trace:trace-1"
     assert "inputs" not in payload["traces"][0]["spans"][0]
     assert payload["content_policy"]["full_content_available_to_model"] is False
+
+
+def test_investigator_session_context_enforces_total_budget_for_many_messages() -> None:
+    messages = [
+        {
+            "role": "user" if index % 2 == 0 else "assistant",
+            "content": f"message-{index}-" + ("x" * 500),
+        }
+        for index in range(200)
+    ]
+    trace = Trace(
+        id="trace-many",
+        provider="memory",
+        project="demo",
+        spans=[
+            Span(
+                id="agent",
+                trace_id="trace-many",
+                name="agent",
+                span_kind=SpanKind.AGENT,
+                inputs={"messages": messages},
+            )
+        ],
+    )
+    session = MemoryAdapter([trace]).get_session("trace:trace-many")
+
+    context = bounded_session_context(
+        session,
+        redact=Redactor().redact,
+        per_message_chars=4_000,
+        total_chars=30_000,
+    )
+
+    assert len(context) <= 30_000
+    assert isinstance(json.loads(context), dict)
