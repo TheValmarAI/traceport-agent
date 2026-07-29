@@ -1,19 +1,37 @@
 name: Publish
 
 on:
-  release:
-    types: [published]
+  workflow_dispatch:
 
 permissions:
   contents: read
   id-token: write
 
 jobs:
-  pypi:
+  publish:
     runs-on: ubuntu-latest
     environment: pypi
     steps:
       - uses: actions/checkout@v4
+
       - uses: astral-sh/setup-uv@v5
-      - run: uv build
-      - run: uv publish
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: uv sync
+
+      - name: Test
+        run: uv run pytest
+
+      - name: Build
+        run: uv build --sdist --wheel
+
+      - name: Smoke install
+        run: |
+          python -m venv /tmp/traceport-agent-smoke
+          /tmp/traceport-agent-smoke/bin/python -m pip install dist/*.whl
+          test "$(/tmp/traceport-agent-smoke/bin/traceport-agent version)" = "0.1.0"
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
